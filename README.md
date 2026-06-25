@@ -1,0 +1,49 @@
+# Image Storage Service
+
+Laravel service for provider-neutral image upload, processing, storage, and
+delivery. The implementation follows `tech_spec.md` and
+`IMPLEMENTATION_PLAN.md`.
+
+## Requirements
+
+- PHP 8.3 or newer
+- Composer 2
+- MySQL or MariaDB for deployed environments
+- Imagick with WebP support, or GD with WebP support
+- Node.js and npm for administration UI assets
+
+## Local setup
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan storage:link
+php artisan image-service:check
+php artisan serve
+```
+
+The default local environment uses SQLite. Configure a local MySQL or MariaDB
+database before integration testing production migrations.
+
+## Verification
+
+```bash
+composer test
+vendor/bin/pint --test
+php artisan image-service:check
+```
+
+Health endpoints:
+
+- `GET /health/live` checks that Laravel can serve requests.
+- `GET /health/ready` checks the database, image storage disks, and a real
+  WebP encode/decode round trip through Imagick or GD.
+
+## Plesk
+
+Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
+to `public/`, configure production environment variables in the Toolkit, and
+run the standard optimized Composer install, migrations, storage link, and
+Laravel cache commands from its deployment script.
