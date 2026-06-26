@@ -18,13 +18,11 @@ Completed:
 - Idempotent intent creation scoped by service client and idempotency key.
 - One-time upload token return with SHA-256 hash persistence.
 - Upload-token validation on content upload.
-- Deferred image ingestion and processing with normalized source WebP
-  publication during
-  upload, automatic post-upload WebP-only variant generation,
-  generated-variant metadata, and failed-upload cleanup.
+- Source-only image ingestion with normalized source WebP publication during
+  upload, on-demand WebP variant generation and caching, generated-variant
+  metadata, and failed-upload cleanup.
 - Asset read/delete API and default Plesk/static delivery configuration.
-- Local static delivery smoke check for generated-asset bytes, content type, and
-  missing generated-asset 404 behavior.
+- Public delivery smoke checks for generated-asset bytes and content type.
 - Simple server-rendered admin UI with database-backed admin login, asset
   browsing, gallery view, manual upload, soft delete, DB-backed variant
   management, and API client management.
@@ -47,8 +45,8 @@ Verified:
 In progress:
 
 - Phase 3 ingestion and image processing. Upload now publishes a stripped,
-  oriented source WebP immediately and starts WebP variant generation in a
-  terminating callback after the response is sent.
+  oriented source WebP immediately and marks the asset ready. Variants are
+  generated on demand or manually from admin, then cached.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   retry/restore actions, source/variant previews, and variant retire/delete
   actions are implemented. Remaining work is one-click copy helpers and audit
@@ -75,12 +73,11 @@ Where the two available specifications differ, v1 uses these decisions:
 - MySQL or MariaDB
 - local filesystem storage on Plesk
 - browser-to-image-service uploads using short-lived authorization
-- upload returns after source validation and normalized source WebP publication; named
-  variant processing is automatically dispatched after the response
+- upload returns after source validation and normalized source WebP publication;
+  named variants are generated on demand and cached
 - Imagick preferred, GD fallback
 - WebP-only output in v1; no JPG/PNG fallback variants
-- named variants generated after upload in a terminating callback after the
-  response is sent
+- named variants generated on demand from the stored source WebP and cached
 - database-backed variant definitions
 - a simple server-rendered administration UI
 - a service-user guide for backend API use, browser-direct uploads, admin
@@ -90,10 +87,11 @@ Where the two available specifications differ, v1 uses these decisions:
 
 The broader requirements in `CUSTOM_IMAGE_STORAGE_SERVICE_SPEC.md` remain the
 post-v1 direction. In particular, AVIF, permanent purge, full reconciliation,
-and bulk migration are not v1 launch requirements. Deferred processing is now a
-v1 requirement. It is implemented through Laravel terminating callbacks so the
-client receives the upload response before variant generation continues. This
-avoids requiring SSH, cron, or persistent queue workers for normal processing.
+and bulk migration are not v1 launch requirements. Variant generation is
+request-driven in v1: the upload stores only the normalized source WebP, and
+variant files are generated only when a public variant URL is requested or an
+admin explicitly generates them. This avoids requiring SSH, cron, or persistent
+queue workers for normal processing and avoids pre-generating unused variants.
 
 ## 2. Delivery Boundaries
 
@@ -332,20 +330,17 @@ one file body. The route:
 6. generates a stripped, oriented source WebP
 7. writes source WebP to public asset storage
 8. records source metadata in a transaction
-9. marks the intent used and asset `uploaded`
-10. dispatches a variant-processing job after the upload transaction commits
-11. returns the asset reference, source URL, and processing status
+9. marks the intent used and asset `ready`
+10. returns the asset reference, source URL, and on-demand variant URLs
 
 Raw upload bytes are temporary only and are deleted after source WebP is
-published. Variant processing is deferred but automatic. After the response is
-sent, a terminating callback claims the uploaded asset, marks it `processing`,
-reads the source WebP, generates all snapshot variants as WebP, records variant
-metadata, and marks the asset `ready`. If processing fails, it marks the asset
-`failed` with a stable failure code and cleans partial variant outputs without
-deleting the source WebP.
+published. Variant files are cache artifacts. The first request to a named
+variant URL reads the source WebP, generates that variant as WebP, writes the
+cached file, and records variant metadata. Admins can also generate one or all
+variants from the asset detail page. If variant generation fails, the failure is
+recorded without deleting the source WebP.
 
-Duplicate uploads for already-uploaded, processing, or ready assets return a
-conflict response.
+Duplicate uploads for non-pending assets return a conflict response.
 Retrying an upload after a transient failed attempt requires a new intent.
 
 ### Public delivery
@@ -353,14 +348,17 @@ Retrying an upload after a transient failed attempt requires a new intent.
 Default immutable path:
 
 ```text
-/storage/images/assets/{asset}/{variant}.{extension}
+/images/assets/{asset}/{variant}.webp
 ```
 
-Plesk should serve these generated files directly. Laravel must not perform a
-database lookup for ordinary ready-image delivery.
+Laravel serves this route so it can generate missing variant cache files on
+demand. Cached files are stored under `storage/app/public/images/assets`.
 
-If Plesk is configured with a custom alias, `/assets/{asset}/{variant}.{extension}`
-is acceptable, but `IMAGE_PUBLIC_URL` must match the deployed public base URL.
+The normalized source remains available as a static public storage file:
+
+```text
+/storage/images/assets/{asset}/source.webp
+```
 
 Required headers:
 
@@ -640,8 +638,8 @@ Exit criteria:
 
 Status: code-side complete for v1. The upload request streams and validates the raw image,
 publishes a stripped and oriented source WebP, records source metadata, deletes
-temporary raw bytes, returns with `uploaded` status, and starts variant
-generation automatically after the response is sent.
+temporary raw bytes, returns with `ready` status, and leaves named variants to
+be generated on demand or manually from admin.
 
 Deliver:
 
@@ -651,10 +649,9 @@ Deliver:
 - orientation correction and metadata removal — done with EXIF fixture coverage
 - source WebP publication and source checksum/metadata recording before
   response — done
-- immediate upload response with `uploaded` or equivalent processing-pending
-  status — done
-- automatic post-response variant processing — done
-- all named variants as WebP only — done
+- immediate upload response with `ready` status after source publication — done
+- on-demand and admin-triggered variant generation — done
+- all generated named variants as WebP only — done
 - remove JPG/PNG fallback generation from default path — done
 - remove JPG/PNG fields and references from variant model, migrations, admin UI,
   snapshots, processor, seed data, docs, and tests — done
@@ -667,11 +664,10 @@ Exit criteria:
 
 - representative fixtures produce all required outputs
 - corrupt, spoofed, oversized, and animated inputs are rejected — done
-- upload request returns without blocking on variant generation
+- upload request returns without generating all variants
 - upload response includes a source WebP URL usable immediately
-- uploaded assets move to ready automatically after post-response processing
-  runs
-- no public output is visible after partial processing failure
+- uploaded assets are ready after source publication
+- failed variant generation does not remove the source WebP
 - transparent fixtures produce valid WebP output
 
 ### Phase 4 — Asset API and delivery
@@ -707,7 +703,8 @@ browsing/filtering in table and gallery modes, asset detail, manual upload
 through the same browser-direct raw upload path as consumer uploads,
 soft-delete, direct DB-backed variant create/edit/enable/disable forms, API
 client management, retry processing for failed assets with stored sources, and
-restore for deleted assets with generated variants. Remaining work is hardening
+restore for deleted assets with stored sources. The asset detail UI can generate
+one cached variant or all cached variants manually. Remaining work is hardening
 intentionally kept out of the first simple UI pass.
 
 Deliver:
@@ -720,10 +717,11 @@ Deliver:
   last-used timestamp, and request count
 - dashboard — done with status and variant counts
 - paginated and filtered asset browser — done for owner and status filters
-- asset gallery view — done with source preview fallback and generated
-  thumbnail preference
-- asset detail — done for source preview, source metadata, generated variants,
-  URLs, failure details, top-level actions, and collapsed variant snapshot
+- asset gallery view — done with source preview fallback and on-demand thumbnail
+  URLs
+- asset detail — done for source preview, source metadata, variant cache state,
+  manual variant generation, URLs, failure details, top-level actions, and
+  collapsed variant snapshot
 - admin upload using browser-direct raw `PUT` and the shared ingestion pipeline
   — done
 - reference and URL copying — visible values are done; one-click clipboard
@@ -775,9 +773,8 @@ Deliver in consumer frontend repositories:
 - WebP image rendering
 - direct-upload client with progress
 - processing-pending, ready, and validation error states
-- polling or refresh until the asset becomes ready
-- save blocking until the asset becomes ready unless the consumer explicitly
-  supports pending image references
+- optional metadata refresh when cache state or generated byte counts matter
+- save allowed after the upload response returns ready
 
 Exit criteria:
 
@@ -837,10 +834,10 @@ Exit criteria:
 - oversized bytes, dimensions, and pixel count
 - animated input
 - storage and processor failure
-- all nine variants
+- all nine variant definitions exposed as on-demand URLs
 - WebP-only output
 - no JPG/PNG fallback output by default
-- automatic post-response processor moves uploaded assets to ready
+- on-demand variant delivery generates and caches requested variants
 - orientation metadata
 - small source without upscaling
 - ready asset status and soft deletion
@@ -924,12 +921,13 @@ V1 is complete when:
 
 - authorized consumers can upload images
 - upload requests return after validated source storage
-- automatic post-response processing publishes all required WebP variants
-- public files are immutable, cacheable, and statically served
+- on-demand delivery generates and caches requested WebP variants
+- public source and variant responses are immutable and cacheable
 - domain records persist only validated `img:` references for new uploads
 - legacy references continue to render
 - unauthorized asset use is rejected by the consumer service
-- failed and partial uploads or processing attempts cannot be published or saved
+- failed and partial uploads or variant-generation attempts cannot publish
+  corrupt outputs or remove the source WebP
 - administrators can browse, upload, inspect, retry, delete, and restore assets
 - administrators can browse assets in both table and gallery views
 - administrators can manage database-backed service API clients

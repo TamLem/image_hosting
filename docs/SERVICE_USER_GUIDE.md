@@ -18,8 +18,9 @@ UI.
   not retained.
 - Named variants are WebP-only and are defined in the database. Each upload
   snapshots the enabled variants at intent-creation time.
-- The upload response is returned after the source WebP is published. Named
-  variants are generated automatically after the response is sent.
+- The upload response is returned after the source WebP is published and the
+  asset is ready. Named variants are generated on demand the first time their
+  public URL is requested, then cached as files.
 
 ## Supported files and limits
 
@@ -32,7 +33,7 @@ Accepted input types:
 Output files are WebP only:
 
 - source: `/storage/images/assets/{assetId}/source.webp`
-- variants: `/storage/images/assets/{assetId}/{variantName}.webp`
+- variants: `/images/assets/{assetId}/{variantName}.webp`
 
 The default application upload limit is controlled by:
 
@@ -156,22 +157,34 @@ Successful upload response shape:
   "assetId": "01KW2...",
   "assetReference": "img:01KW2...",
   "ownerUserId": "user-123",
-  "status": "uploaded",
+  "status": "ready",
   "source": {
     "mediaType": "image/webp",
     "width": 1200,
     "height": 900,
     "bytes": 185432,
-    "url": "https://img.example.com/storage/images/assets/01KW2.../source.webp"
+      "url": "https://img.example.com/storage/images/assets/01KW2.../source.webp"
   },
-  "variants": []
+  "variants": [
+    {
+      "name": "pdt",
+      "width": 100,
+      "height": 100,
+      "bytes": null,
+      "checksum": null,
+      "url": "https://img.example.com/images/assets/01KW2.../pdt.webp",
+      "cached": false
+    }
+  ]
 }
 ```
 
-At this point the source URL is available. Named variants may still be
-generating because generation starts after the upload response is sent.
+At this point the source URL is available and the asset can be persisted by the
+consumer application. Named variant URLs are also available. If `cached` is
+`false`, the first request to that variant URL generates the WebP variant and
+caches it.
 
-### 3. Poll or refresh asset status when variants are needed
+### 3. Fetch asset metadata when URLs or cache state are needed
 
 Request:
 
@@ -197,7 +210,8 @@ Typical ready response:
       "width": 100,
       "height": 100,
       "bytes": 6422,
-      "url": "https://img.example.com/storage/images/assets/01KW2.../pdt.webp"
+      "url": "https://img.example.com/images/assets/01KW2.../pdt.webp",
+      "cached": true
     }
   ]
 }
@@ -206,9 +220,11 @@ Typical ready response:
 Recommended browser behavior:
 
 - show the source preview immediately after upload
-- poll the asset API every 1–2 seconds when a named variant is required
-- stop polling when `status` is `ready`, `failed`, or `deleted`
-- treat `uploaded` and `processing` as temporary states
+- render named variants through the returned `/images/assets/...` URLs
+- expect the first request for an uncached variant to be slower than a cached
+  request
+- refresh asset metadata only when the UI needs current cache size/checksum
+  information
 
 ### 4. Persist the reference in the consumer app
 
@@ -227,7 +243,7 @@ For simple rendering, use the desired variant URL from the asset API:
 
 ```html
 <img
-  src="https://img.example.com/storage/images/assets/01KW2.../pdt.webp"
+  src="https://img.example.com/images/assets/01KW2.../pdt.webp"
   width="100"
   height="100"
   alt="Product image"
@@ -241,10 +257,10 @@ For responsive browser rendering, use multiple named variant URLs:
   <source
     type="image/webp"
     media="(max-width: 600px)"
-    srcset="https://img.example.com/storage/images/assets/01KW2.../scoverm.webp"
+    srcset="https://img.example.com/images/assets/01KW2.../scoverm.webp"
   >
   <img
-    src="https://img.example.com/storage/images/assets/01KW2.../scoverd.webp"
+    src="https://img.example.com/images/assets/01KW2.../scoverd.webp"
     alt="Store cover"
     loading="lazy"
   >
@@ -270,6 +286,7 @@ The admin UI supports:
 - manual browser upload
 - source and variant previews
 - retry, restore, and soft-delete asset actions
+- manual generation of one variant or all variants for an asset
 - database-backed variant management
 - API client creation, rotation, enable/disable, and revocation
 
@@ -278,7 +295,8 @@ Admin uploads use the same direct-upload model as a consumer browser:
 1. the admin form creates an upload intent through the authenticated admin
    session
 2. the browser sends a raw `PUT` request to the upload URL
-3. the asset detail page displays the source immediately and variants once ready
+3. the asset detail page displays the source immediately and variant URLs from
+   the asset snapshot
 
 This means admin uploads are subject to the same file type, file size, PHP, and
 web-server request-body limits as consumer uploads.

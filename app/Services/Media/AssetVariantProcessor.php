@@ -4,7 +4,7 @@ namespace App\Services\Media;
 
 use App\Enums\MediaAssetStatus;
 use App\Models\MediaAsset;
-use Illuminate\Support\Facades\DB;
+use App\Models\MediaAssetVariant;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -12,55 +12,55 @@ final readonly class AssetVariantProcessor
 {
     public function __construct(private ImageProcessor $processor) {}
 
-    public function process(MediaAsset $asset): MediaAsset
+    public function generate(MediaAsset $asset, string $variantName): MediaAssetVariant
     {
-        if (! in_array($asset->status, [MediaAssetStatus::Uploaded, MediaAssetStatus::Failed], true)) {
-            abort(Response::HTTP_CONFLICT, 'Asset is not ready for variant processing.');
-        }
+        $this->ensureGeneratable($asset);
 
-        if (! is_string($asset->source_storage_path) || $asset->source_storage_path === '') {
-            abort(Response::HTTP_CONFLICT, 'Asset has no canonical source to process.');
-        }
-
+        $variant = $this->variantDefinition($asset, $variantName);
+        $bytes = $this->sourceBytes($asset);
         $publicDisk = Storage::disk(config('image_service.storage.public_disk'));
-
-        if (! $publicDisk->exists($asset->source_storage_path)) {
-            abort(Response::HTTP_CONFLICT, 'Canonical source file is missing.');
-        }
-
-        $bytes = $publicDisk->get($asset->source_storage_path);
+        $publicPath = AssetStoragePath::publicVariant($asset->id, $variant['name']);
 
         try {
-            $asset->transitionTo(MediaAssetStatus::Processing);
-            $this->cleanupVariantFiles($asset);
+            $processed = $this->processor->process($bytes, $variant);
+            $publicDisk->put($publicPath, $processed->bytes);
 
-            $variantRows = $this->writeOutputs($asset, $bytes);
+            $row = [
+                'variant_name' => $variant['name'],
+                'width' => $processed->width,
+                'height' => $processed->height,
+                'bytes' => strlen($processed->bytes),
+                'checksum' => hash('sha256', $processed->bytes),
+                'storage_path' => $publicPath,
+                'public_url_path' => $publicDisk->url($publicPath),
+            ];
 
-            DB::transaction(function () use ($asset, $variantRows): void {
-                $asset->fill([
-                    'failure_code' => null,
-                    'failure_detail' => null,
-                ]);
-                $asset->save();
+            /** @var MediaAssetVariant $assetVariant */
+            $assetVariant = $asset->variants()->updateOrCreate(
+                ['variant_name' => $variant['name']],
+                $row,
+            );
 
-                $asset->variants()->delete();
+            $asset->forceFill([
+                'failure_code' => null,
+                'failure_detail' => null,
+            ])->save();
 
-                foreach ($variantRows as $row) {
-                    $asset->variants()->create($row);
-                }
-            });
+            if ($asset->status === MediaAssetStatus::Failed) {
+                $asset->transitionTo(MediaAssetStatus::Ready);
+            }
 
-            return $asset->transitionTo(MediaAssetStatus::Ready);
+            return $assetVariant->refresh();
         } catch (ImageProcessingException $exception) {
-            $this->cleanupVariantFiles($asset);
+            $publicDisk->delete($publicPath);
             $this->markFailed($asset, $exception);
 
             abort(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         } catch (\Throwable $exception) {
-            $this->cleanupVariantFiles($asset);
+            $publicDisk->delete($publicPath);
             $this->markFailed(
                 $asset,
-                new ImageProcessingException('processing_failed', 'The asset could not be processed.'),
+                new ImageProcessingException('processing_failed', 'The asset variant could not be generated.'),
             );
 
             throw $exception;
@@ -71,56 +71,83 @@ final readonly class AssetVariantProcessor
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return list<MediaAssetVariant>
      */
-    private function writeOutputs(MediaAsset $asset, string $bytes): array
+    public function generateAll(MediaAsset $asset): array
     {
-        $temporaryDisk = Storage::disk(config('image_service.storage.temporary_disk'));
-        $publicDisk = Storage::disk(config('image_service.storage.public_disk'));
-        $rows = [];
+        $this->ensureGeneratable($asset);
+
+        $variants = [];
 
         foreach ($asset->variant_snapshot as $variant) {
-            $processed = $this->processor->process($bytes, $variant);
-            $temporaryPath = AssetStoragePath::temporaryVariant($asset->id, $variant['name']);
-            $publicPath = AssetStoragePath::publicVariant($asset->id, $variant['name']);
-
-            $temporaryDisk->put($temporaryPath, $processed->bytes);
-            $publicDisk->put($publicPath, $temporaryDisk->get($temporaryPath));
-
-            $rows[] = [
-                'variant_name' => $variant['name'],
-                'width' => $processed->width,
-                'height' => $processed->height,
-                'bytes' => strlen($processed->bytes),
-                'checksum' => hash('sha256', $processed->bytes),
-                'storage_path' => $publicPath,
-                'public_url_path' => $publicDisk->url($publicPath),
-            ];
+            $variants[] = $this->generate($asset->refresh(), (string) $variant['name']);
         }
 
-        return $rows;
+        return $variants;
     }
 
-    private function cleanupVariantFiles(MediaAsset $asset): void
+    public function cachedOrGenerate(MediaAsset $asset, string $variantName): MediaAssetVariant
     {
-        $publicDisk = Storage::disk(config('image_service.storage.public_disk'));
-        $originalPath = AssetStoragePath::publicOriginal($asset->id);
+        $cached = $asset->variants()
+            ->where('variant_name', $variantName)
+            ->first();
 
-        foreach ($publicDisk->files(AssetStoragePath::publicDirectory($asset->id)) as $path) {
-            if ($path !== $originalPath) {
-                $publicDisk->delete($path);
+        if ($cached instanceof MediaAssetVariant
+            && Storage::disk(config('image_service.storage.public_disk'))->exists($cached->storage_path)) {
+            return $cached;
+        }
+
+        return $this->generate($asset, $variantName);
+    }
+
+    private function ensureGeneratable(MediaAsset $asset): void
+    {
+        if (! in_array($asset->status, [MediaAssetStatus::Ready, MediaAssetStatus::Failed], true)) {
+            abort(Response::HTTP_CONFLICT, 'Asset is not ready for variant generation.');
+        }
+
+        if (! is_string($asset->source_storage_path) || $asset->source_storage_path === '') {
+            abort(Response::HTTP_CONFLICT, 'Asset has no source to process.');
+        }
+
+        if (! Storage::disk(config('image_service.storage.public_disk'))->exists($asset->source_storage_path)) {
+            abort(Response::HTTP_CONFLICT, 'Source file is missing.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function variantDefinition(MediaAsset $asset, string $variantName): array
+    {
+        foreach ($asset->variant_snapshot as $variant) {
+            if (($variant['name'] ?? null) === $variantName) {
+                return $variant;
             }
         }
+
+        abort(Response::HTTP_NOT_FOUND, 'Variant is not defined for this asset.');
+    }
+
+    private function sourceBytes(MediaAsset $asset): string
+    {
+        return Storage::disk(config('image_service.storage.public_disk'))
+            ->get((string) $asset->source_storage_path);
     }
 
     private function markFailed(MediaAsset $asset, ImageProcessingException $exception): void
     {
-        if (! in_array($asset->status, [MediaAssetStatus::Uploaded, MediaAssetStatus::Processing], true)) {
+        $asset->failure_code = $exception->codeName;
+        $asset->failure_detail = $exception->getMessage();
+
+        if ($asset->status === MediaAssetStatus::Failed) {
+            $asset->save();
+
             return;
         }
 
-        $asset->failure_code = $exception->codeName;
-        $asset->failure_detail = $exception->getMessage();
-        $asset->transitionTo(MediaAssetStatus::Failed);
+        if ($asset->status === MediaAssetStatus::Ready) {
+            $asset->save();
+        }
     }
 }

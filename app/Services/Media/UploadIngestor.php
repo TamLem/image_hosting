@@ -15,7 +15,6 @@ final readonly class UploadIngestor
         private ImageProcessor $processor,
         private UploadAuthorization $authorization,
         private AssetRepresentation $assets,
-        private AssetVariantProcessor $variants,
     ) {}
 
     /**
@@ -90,8 +89,7 @@ final readonly class UploadIngestor
                 $intent->save();
             });
 
-            $asset->transitionTo(MediaAssetStatus::Uploaded);
-            $this->processVariantsAfterResponse($asset->id);
+            $asset->transitionTo(MediaAssetStatus::Ready);
 
             return $this->assets->toArray($asset);
         } catch (ImageProcessingException $exception) {
@@ -111,23 +109,6 @@ final readonly class UploadIngestor
             Storage::disk(config('image_service.storage.temporary_disk'))
                 ->deleteDirectory(AssetStoragePath::temporaryDirectory($asset->id));
         }
-    }
-
-    private function processVariantsAfterResponse(string $assetId): void
-    {
-        app()->terminating(function () use ($assetId): void {
-            $asset = MediaAsset::query()->find($assetId);
-
-            if (! $asset instanceof MediaAsset) {
-                return;
-            }
-
-            try {
-                $this->variants->process($asset);
-            } catch (\Throwable $exception) {
-                report($exception);
-            }
-        });
     }
 
     /**

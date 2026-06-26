@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MediaAsset;
 use App\Services\Media\AssetRepresentation;
 use App\Services\Media\AssetReprocessor;
+use App\Services\Media\AssetVariantProcessor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,6 +19,7 @@ final class AssetController extends Controller
     public function __construct(
         private readonly AssetRepresentation $assets,
         private readonly AssetReprocessor $reprocessor,
+        private readonly AssetVariantProcessor $variants,
     ) {}
 
     public function index(Request $request): View
@@ -79,8 +81,8 @@ final class AssetController extends Controller
             abort(Response::HTTP_CONFLICT, 'Only deleted assets can be restored.');
         }
 
-        if (! $asset->variants()->exists()) {
-            abort(Response::HTTP_CONFLICT, 'Asset has no generated variants to restore.');
+        if ($asset->source_storage_path === null) {
+            abort(Response::HTTP_CONFLICT, 'Asset has no source to restore.');
         }
 
         $asset->transitionTo(MediaAssetStatus::Ready);
@@ -97,5 +99,23 @@ final class AssetController extends Controller
         return redirect()
             ->route('admin.assets.show', $asset)
             ->with('status', 'Asset reprocessed.');
+    }
+
+    public function generateAllVariants(MediaAsset $asset): RedirectResponse
+    {
+        $count = count($this->variants->generateAll($asset));
+
+        return redirect()
+            ->route('admin.assets.show', $asset)
+            ->with('status', "{$count} variants generated.");
+    }
+
+    public function generateVariant(MediaAsset $asset, string $variant): RedirectResponse
+    {
+        $generated = $this->variants->generate($asset, $variant);
+
+        return redirect()
+            ->route('admin.assets.show', $asset)
+            ->with('status', "Variant {$generated->variant_name} generated.");
     }
 }

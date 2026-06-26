@@ -1,9 +1,15 @@
 <div class="gallery">
     @forelse ($assets as $asset)
         @php
-            $thumbnail = $asset->variants->firstWhere('variant_name', 'pdt')
+            $snapshotNames = collect($asset->variant_snapshot)->pluck('name');
+            $previewVariant = $snapshotNames->contains('pdt')
+                ? 'pdt'
+                : $snapshotNames->first();
+            $cachedThumbnail = $asset->variants->firstWhere('variant_name', 'pdt')
                 ?? $asset->variants->first();
-            $previewUrl = $thumbnail?->public_url_path ?? $asset->sourcePublicUrl();
+            $previewUrl = $previewVariant && $asset->status->value !== 'deleted'
+                ? route('media.assets.variant', ['asset' => $asset->id, 'variant' => $previewVariant])
+                : ($cachedThumbnail?->public_url_path ?? $asset->sourcePublicUrl());
         @endphp
         <a class="gallery-card" href="{{ route('admin.assets.show', $asset) }}">
             <div class="gallery-thumb">

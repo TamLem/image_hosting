@@ -16,6 +16,8 @@ final readonly class AssetReprocessor
             abort(Response::HTTP_CONFLICT, 'Only failed assets can be retried.');
         }
 
-        return $this->processor->process($asset);
+        $this->processor->generateAll($asset);
+
+        return $asset->refresh();
     }
 }

@@ -33,7 +33,14 @@
             @if ($asset->status->value === 'failed')
                 <form method="post" action="{{ route('admin.assets.retry', $asset) }}" onsubmit="return confirm('Retry processing this failed asset from its stored source?');">
                     @csrf
-                    <button type="submit">Retry processing</button>
+                    <button type="submit">Retry all variants</button>
+                </form>
+            @endif
+
+            @if (in_array($asset->status->value, ['ready', 'failed'], true) && $representation['variantSnapshot'] !== [])
+                <form method="post" action="{{ route('admin.assets.variants.generate-all', $asset) }}" onsubmit="return confirm('Generate or refresh all variants for this asset?');">
+                    @csrf
+                    <button type="submit">Generate all variants</button>
                 </form>
             @endif
 
@@ -82,14 +89,16 @@
     </div>
 
     <div class="panel">
-        <h2>Generated variants</h2>
+        <h2>Variants</h2>
         <table>
             <thead>
             <tr>
                 <th>Name</th>
                 <th>Dimensions</th>
                 <th>Size</th>
+                <th>Cache</th>
                 <th>URL</th>
+                <th>Actions</th>
             </tr>
             </thead>
             <tbody>
@@ -98,10 +107,27 @@
                     <td>{{ $variant['name'] }}</td>
                     <td>{{ $variant['width'] }}×{{ $variant['height'] }}</td>
                     <td><x-admin.bytes :bytes="$variant['bytes']" /></td>
+                    <td>
+                        @if ($variant['cached'])
+                            <span class="badge">cached</span>
+                        @else
+                            <span class="badge">not cached</span>
+                        @endif
+                    </td>
                     <td><a class="mono" href="{{ $variant['url'] }}" target="_blank" rel="noreferrer">{{ $variant['url'] }}</a></td>
+                    <td>
+                        @if (in_array($asset->status->value, ['ready', 'failed'], true))
+                            <form method="post" action="{{ route('admin.assets.variants.generate', [$asset, $variant['name']]) }}">
+                                @csrf
+                                <button type="submit">Generate</button>
+                            </form>
+                        @else
+                            —
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="4" class="muted">No generated variants.</td></tr>
+                <tr><td colspan="6" class="muted">No variants were snapshotted for this asset.</td></tr>
             @endforelse
             </tbody>
         </table>

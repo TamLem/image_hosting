@@ -57,19 +57,28 @@ final readonly class AssetRepresentation
             return [];
         }
 
-        return $asset->variants
-            ->sortBy([
-                ['variant_name', 'asc'],
-            ])
-            ->map(fn (MediaAssetVariant $variant): array => [
-                'name' => $variant->variant_name,
-                'width' => $variant->width,
-                'height' => $variant->height,
-                'bytes' => $variant->bytes,
-                'checksum' => $variant->checksum,
-                'path' => $variant->storage_path,
-                'url' => Storage::disk(config('image_service.storage.public_disk'))->url($variant->storage_path),
-            ])
+        $generated = $asset->variants
+            ->keyBy('variant_name');
+
+        return collect($asset->variant_snapshot)
+            ->sortBy('name')
+            ->map(function (array $variant) use ($asset, $generated): array {
+                $cached = $generated->get($variant['name']);
+
+                return [
+                    'name' => $variant['name'],
+                    'width' => $cached instanceof MediaAssetVariant ? $cached->width : $variant['width'],
+                    'height' => $cached instanceof MediaAssetVariant ? $cached->height : $variant['height'],
+                    'bytes' => $cached instanceof MediaAssetVariant ? $cached->bytes : null,
+                    'checksum' => $cached instanceof MediaAssetVariant ? $cached->checksum : null,
+                    'path' => $cached instanceof MediaAssetVariant ? $cached->storage_path : AssetStoragePath::publicVariant($asset->id, $variant['name']),
+                    'url' => route('media.assets.variant', [
+                        'asset' => $asset->id,
+                        'variant' => $variant['name'],
+                    ]),
+                    'cached' => $cached instanceof MediaAssetVariant,
+                ];
+            })
             ->values()
             ->all();
     }

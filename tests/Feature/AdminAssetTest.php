@@ -65,7 +65,7 @@ class AdminAssetTest extends TestCase
             ->get('/admin/assets?view=gallery')
             ->assertOk()
             ->assertSee('gallery-card')
-            ->assertSee('/storage/images/assets/'.$asset->id.'/pdt.webp');
+            ->assertSee('/images/assets/'.$asset->id.'/pdt.webp');
     }
 
     public function test_admin_gallery_uses_canonical_source_preview_before_variants_are_generated(): void
@@ -124,7 +124,7 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Deleted, $asset->refresh()->status);
     }
 
-    public function test_admin_can_restore_deleted_asset_with_generated_variants(): void
+    public function test_admin_can_restore_deleted_asset_with_source(): void
     {
         $asset = MediaAsset::query()->create([
             'owner_user_id' => 'user-1',
@@ -132,17 +132,7 @@ class AdminAssetTest extends TestCase
             'status' => MediaAssetStatus::Deleted,
             'deleted_at' => now(),
             'ready_at' => now()->subMinute(),
-        ]);
-
-        MediaAssetVariant::query()->create([
-            'asset_id' => $asset->id,
-            'variant_name' => 'thumb',
-            'width' => 100,
-            'height' => 80,
-            'bytes' => 90,
-            'checksum' => str_repeat('b', 64),
-            'storage_path' => $asset->id.'/thumb.webp',
-            'public_url_path' => '/storage/images/assets/'.$asset->id.'/thumb.webp',
+            'source_storage_path' => AssetStoragePath::publicOriginal('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
         ]);
 
         $this->actingAsAdmin()
@@ -188,6 +178,35 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertNull($asset->failure_code);
         $this->assertNull($asset->failure_detail);
+        $this->assertDatabaseCount('media_asset_variants', 1);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd'));
+    }
+
+    public function test_admin_can_generate_one_variant_for_ready_asset(): void
+    {
+        Storage::fake('image_temp');
+        Storage::fake('image_public');
+
+        $canonical = app(ImageProcessor::class)->canonical($this->jpegBytes());
+
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [$this->variantSnapshot('pd')],
+            'status' => MediaAssetStatus::Ready,
+            'detected_media_type' => 'image/webp',
+            'source_width' => $canonical->width,
+            'source_height' => $canonical->height,
+            'source_bytes' => strlen($canonical->bytes),
+            'source_checksum' => hash('sha256', $canonical->bytes),
+            'source_storage_path' => AssetStoragePath::publicOriginal('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
+        ]);
+
+        Storage::disk('image_public')->put($asset->source_storage_path, $canonical->bytes);
+
+        $this->actingAsAdmin()
+            ->post('/admin/assets/'.$asset->id.'/variants/pd')
+            ->assertRedirect('/admin/assets/'.$asset->id);
+
         $this->assertDatabaseCount('media_asset_variants', 1);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
@@ -247,7 +266,7 @@ class AdminAssetTest extends TestCase
 
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertSame('user-1', $asset->owner_user_id);
-        $this->assertDatabaseCount('media_asset_variants', 9);
+        $this->assertDatabaseCount('media_asset_variants', 0);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
     }
 

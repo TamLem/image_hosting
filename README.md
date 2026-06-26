@@ -67,14 +67,16 @@ php artisan image-service:check
 Consumer API and browser-direct upload guidance is documented in
 [`docs/SERVICE_USER_GUIDE.md`](docs/SERVICE_USER_GUIDE.md). It covers
 service-authenticated upload intents, browser raw `PUT` uploads, source WebP
-responses, variant polling, admin browser uploads, rendering URLs, and common
-error handling.
+responses, on-demand variant URLs, admin browser uploads, rendering URLs, and
+common error handling.
 
 ## Operations
 
-Uploaded assets store the source WebP and return the upload response
-immediately. Laravel then generates WebP-only named variants in a terminating
-callback after the response is sent, and marks each asset `ready`.
+Uploaded assets store only the normalized source WebP by default and return the
+upload response with the asset marked `ready`. Named WebP variants are generated
+on demand the first time their public variant URL is requested, then cached as
+files. Administrators can also manually generate one variant or all variants
+from the asset detail page.
 
 Expired or abandoned uploads are cleaned up by:
 
@@ -94,8 +96,8 @@ Configure one Plesk scheduled task to run Laravel's scheduler every minute:
 php artisan schedule:run
 ```
 
-The scheduler is only needed for cleanup tasks. Normal variant generation does
-not depend on cron, SSH, or queue workers.
+The scheduler is only needed for cleanup tasks. Normal variant generation is
+request-driven and does not depend on cron, SSH, or queue workers.
 
 If Laravel Toolkit's Scheduled Tasks tab cannot run the scheduler directly, use
 the wrapper script:
@@ -169,11 +171,11 @@ That avoids Laravel multipart file handling for admin uploads, but the web
 server, PHP/FastCGI, and hosting provider request-body limits still need to be
 high enough for the configured `IMAGE_MAX_UPLOAD_KIB` value.
 
-Generated public variants are written to `storage/app/public/images/assets` and
-served through Laravel's public storage symlink as:
+Generated public variants are cached in `storage/app/public/images/assets`, but
+consumers should use the Laravel variant URLs returned by the API:
 
 ```text
-/storage/images/assets/{asset}/{variant}.webp
+/images/assets/{asset}/{variant}.webp
 ```
 
 The normalized source preview is served as:
@@ -186,12 +188,13 @@ For the default Apache/Plesk setup:
 
 1. keep the document root pointed at `public/`
 2. run `php artisan storage:link`
-3. set `IMAGE_PUBLIC_URL="${APP_URL}/storage/images/assets"` unless the domain
-   has a custom static alias
-4. keep `AllowOverride` enabled so `public/.htaccess` applies immutable cache
-   and `nosniff` headers to generated assets
+3. set `IMAGE_PUBLIC_URL="${APP_URL}/storage/images/assets"` for source URLs and
+   internal cached-file metadata unless the domain has a custom static alias
+4. keep `AllowOverride` enabled so `public/.htaccess` applies static source
+   asset headers
 5. run `php artisan image-service:check` after deployment
 
 If Plesk is configured with a custom static alias such as `/assets`, point it to
 `storage/app/public/images/assets` and set `IMAGE_PUBLIC_URL` to that public
-base URL.
+base URL. Public variant URLs still use `/images/assets/{asset}/{variant}.webp`
+so missing variants can be generated and cached by Laravel.
