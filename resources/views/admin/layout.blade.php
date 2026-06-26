@@ -46,6 +46,7 @@
         .gallery-thumb { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: #e5e7eb; }
         .gallery-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
         .gallery-meta { padding: 10px; display: grid; gap: 6px; }
+        summary { cursor: pointer; font-weight: 650; }
         pre { white-space: pre-wrap; background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; }
     </style>
 </head>

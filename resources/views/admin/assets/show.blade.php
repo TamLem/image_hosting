@@ -28,6 +28,31 @@
     </div>
 
     <div class="panel">
+        <h2>Actions</h2>
+        <div class="actions">
+            @if ($asset->status->value === 'failed')
+                <form method="post" action="{{ route('admin.assets.retry', $asset) }}" onsubmit="return confirm('Retry processing this failed asset from its stored source?');">
+                    @csrf
+                    <button type="submit">Retry processing</button>
+                </form>
+            @endif
+
+            @if ($asset->status->value === 'deleted')
+                <form method="post" action="{{ route('admin.assets.restore', $asset) }}" onsubmit="return confirm('Restore this asset metadata? Generated files may still be cached publicly.');">
+                    @csrf
+                    <button type="submit">Restore</button>
+                </form>
+            @else
+                <form method="post" action="{{ route('admin.assets.destroy', $asset) }}" onsubmit="return confirm('Mark this asset deleted? Generated files are kept for now.');">
+                    @csrf
+                    @method('DELETE')
+                    <button class="danger" type="submit">Mark deleted</button>
+                </form>
+            @endif
+        </div>
+    </div>
+
+    <div class="panel">
         <h2>Source</h2>
         @if ($representation['source']['url'])
             <p>
@@ -83,32 +108,10 @@
     </div>
 
     <div class="panel">
-        <h2>Variant snapshot</h2>
-        <pre>{{ json_encode($representation['variantSnapshot'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
-    </div>
-
-    <div class="panel">
-        <h2>Actions</h2>
-        <div class="actions">
-            @if ($asset->status->value === 'failed')
-                <form method="post" action="{{ route('admin.assets.retry', $asset) }}" onsubmit="return confirm('Retry processing this failed asset from its stored source?');">
-                    @csrf
-                    <button type="submit">Retry processing</button>
-                </form>
-            @endif
-
-            @if ($asset->status->value === 'deleted')
-                <form method="post" action="{{ route('admin.assets.restore', $asset) }}" onsubmit="return confirm('Restore this asset metadata? Generated files may still be cached publicly.');">
-                    @csrf
-                    <button type="submit">Restore</button>
-                </form>
-            @else
-            <form method="post" action="{{ route('admin.assets.destroy', $asset) }}" onsubmit="return confirm('Mark this asset deleted? Generated files are kept for now.');">
-                @csrf
-                @method('DELETE')
-                <button class="danger" type="submit">Mark deleted</button>
-            </form>
-            @endif
-        </div>
+        <details>
+            <summary>Variant snapshot used for this asset</summary>
+            <p class="muted">Stored at upload time so later variant edits do not change existing assets.</p>
+            <pre>{{ json_encode($representation['variantSnapshot'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
+        </details>
     </div>
 @endsection

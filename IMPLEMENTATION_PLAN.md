@@ -717,7 +717,7 @@ Deliver:
 - asset gallery view — done with source preview fallback and generated
   thumbnail preference
 - asset detail — done for source preview, source metadata, generated variants,
-  URLs, failure details, and variant snapshot
+  URLs, failure details, top-level actions, and collapsed variant snapshot
 - admin upload using browser-direct raw `PUT` and the shared ingestion pipeline
   — done
 - reference and URL copying — visible values are done; one-click clipboard
