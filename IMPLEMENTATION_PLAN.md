@@ -1,5 +1,31 @@
 # Custom Image Storage Service — Implementation Plan
 
+## Current Status
+
+Last updated: 2026-06-26.
+
+Completed:
+
+- Phase 0 bootstrap and environment proof.
+- Phase 1 metadata and reference foundation.
+- Local PHP 8.3.31 setup with `gd`, `imagick`, `pdo_mysql`, and `sqlite3`.
+- Laravel app scaffold, health endpoints, readiness probe, and image-service check command.
+- Direct database-backed variants and purpose mappings.
+- Seeded initial legacy-compatible variants.
+- Media asset, generated variant, and upload intent schema.
+- Asset reference and deterministic storage path helpers.
+
+Verified:
+
+- `php artisan test`
+- `vendor/bin/pint --test`
+- `composer validate --strict`
+- `php artisan image-service:check`
+
+Next implementation target:
+
+- Phase 2 upload intent authorization.
+
 ## 1. Scope and Source of Truth
 
 This plan implements the v1 service defined by `tech_spec.md`.
@@ -94,7 +120,7 @@ app/
       AssetController.php
       DashboardController.php
       UploadController.php
-      VariantProfileController.php
+      VariantController.php
     AssetController.php
     HealthController.php
     UploadContentController.php
@@ -106,16 +132,15 @@ app/
     MediaAsset.php
     MediaAssetVariant.php
     MediaUploadIntent.php
-    VariantDefinition.php
-    VariantProfile.php
-    VariantProfilePurpose.php
+    Variant.php
+    VariantPurpose.php
   Services/Media/
     AssetReference.php
     ImageInspector.php
     ImageProcessor.php
     StoragePublisher.php
     UploadAuthorization.php
-    VariantProfileRegistry.php
+    VariantRegistry.php
 config/
   image_service.php
 database/migrations/
@@ -233,7 +258,7 @@ DELETE /api/media/assets/{asset}
 `POST /api/media/uploads`:
 
 1. authenticate the ecommerce service
-2. validate purpose, store, profile, declared size, and idempotency key
+2. validate purpose, store, declared size, and idempotency key
 3. create or return the idempotent asset and intent
 4. generate a cryptographically random, single-asset upload token
 5. persist only its hash
@@ -301,7 +326,7 @@ dialogs, but the UI must not require a client-side application framework.
 - require CSRF protection, secure cookies, login rate limiting, and session
   timeout
 - authorize every action server-side
-- audit uploads, profile activation, retries, deletion, and restore
+- audit uploads, variant changes, retries, deletion, and restore
 
 ### Dashboard
 
@@ -636,11 +661,11 @@ Exit criteria:
 - token hashing and expiry
 - idempotency
 - state transitions
-- purpose-to-profile authorization
+- purpose-to-variant authorization
 - path generation
 - crop and resize calculations
 - output-format choice from transparency
-- profile versioning, immutability, purpose mapping, and activation
+- variant definition validation, snapshot immutability, and purpose mapping
 
 ### Feature and integration
 
@@ -665,9 +690,8 @@ Exit criteria:
 - asset browsing, filtering, pagination, and detail
 - admin upload through the shared ingestion pipeline
 - retry, soft-delete, and restore admin actions
-- draft profile CRUD and activation validation
-- transactional replacement of an active profile
-- existing assets retaining their original profile version
+- variant CRUD and purpose-mapping validation
+- existing assets retaining their original variant snapshot
 
 ### Visual
 
