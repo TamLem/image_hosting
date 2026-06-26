@@ -18,16 +18,16 @@ class AssetStoragePathTest extends TestCase
             AssetStoragePath::privateSource(strtolower(self::ASSET_ID)),
         );
         $this->assertSame(
-            self::ASSET_ID.'/product-card.webp',
-            AssetStoragePath::temporaryVariant(self::ASSET_ID, 'product-card', 'webp'),
+            self::ASSET_ID.'/preview-card.webp',
+            AssetStoragePath::temporaryVariant(self::ASSET_ID, 'preview-card', 'webp'),
         );
         $this->assertSame(
-            self::ASSET_ID.'/product-card.jpg',
-            AssetStoragePath::publicVariant(self::ASSET_ID, 'product-card', 'jpg'),
+            self::ASSET_ID.'/preview-card.jpg',
+            AssetStoragePath::publicVariant(self::ASSET_ID, 'preview-card', 'jpg'),
         );
         $this->assertSame(
-            self::ASSET_ID.'/product-card.png',
-            AssetStoragePath::publicVariant(self::ASSET_ID, 'product-card', 'png'),
+            self::ASSET_ID.'/preview-card.png',
+            AssetStoragePath::publicVariant(self::ASSET_ID, 'preview-card', 'png'),
         );
     }
 

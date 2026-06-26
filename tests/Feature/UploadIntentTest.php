@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\MediaPurpose;
 use App\Models\MediaUploadIntent;
 use App\Models\Variant;
 use Database\Seeders\VariantSeeder;
@@ -21,13 +20,11 @@ class UploadIntentTest extends TestCase
         $response = $this
             ->withHeaders([
                 'Authorization' => 'Bearer test-service-token',
-                'Idempotency-Key' => 'store-1-product-1',
+                'Idempotency-Key' => 'user-1-upload-1',
             ])
             ->postJson('/api/media/uploads', [
-                'owner_store_id' => 'store-1',
-                'created_by_user_id' => 'user-1',
-                'purpose' => MediaPurpose::Product->value,
-                'declared_filename' => 'product.jpg',
+                'owner_user_id' => 'user-1',
+                'declared_filename' => 'image.jpg',
                 'declared_media_type' => 'image/jpeg',
                 'declared_bytes' => 123456,
             ]);
@@ -36,9 +33,8 @@ class UploadIntentTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('assetReference', 'img:'.strtoupper($response->json('assetId')))
             ->assertJsonPath('status', 'pending')
-            ->assertJsonPath('purpose', 'product')
             ->assertJsonPath('upload.method', 'PUT')
-            ->assertJsonCount(5, 'variants');
+            ->assertJsonCount(9, 'variants');
 
         $this->assertNotNull($response->json('upload.token'));
         $this->assertStringStartsWith('http://localhost/api/media/uploads/', $response->json('upload.url'));
@@ -47,8 +43,9 @@ class UploadIntentTest extends TestCase
 
         $intent = MediaUploadIntent::query()->firstOrFail();
 
-        $this->assertSame('ecommerce', $intent->service_client_id);
-        $this->assertSame('store-1-product-1', $intent->idempotency_key);
+        $this->assertSame('client', $intent->service_client_id);
+        $this->assertSame('user-1-upload-1', $intent->idempotency_key);
+        $this->assertSame('user-1', $intent->owner_user_id);
         $this->assertNotSame($response->json('upload.token'), $intent->upload_token_hash);
         $this->assertSame(hash('sha256', $response->json('upload.token')), $intent->upload_token_hash);
     }
@@ -59,9 +56,7 @@ class UploadIntentTest extends TestCase
 
         $this
             ->postJson('/api/media/uploads', [
-                'owner_store_id' => 'store-1',
-                'created_by_user_id' => 'user-1',
-                'purpose' => MediaPurpose::Product->value,
+                'owner_user_id' => 'user-1',
             ])
             ->assertUnauthorized();
     }
@@ -77,10 +72,8 @@ class UploadIntentTest extends TestCase
         ];
 
         $payload = [
-            'owner_store_id' => 'store-1',
-            'created_by_user_id' => 'user-1',
-            'purpose' => MediaPurpose::Logo->value,
-            'declared_filename' => 'logo.png',
+            'owner_user_id' => 'user-1',
+            'declared_filename' => 'image.png',
             'declared_media_type' => 'image/png',
             'declared_bytes' => 1024,
         ];
@@ -110,9 +103,7 @@ class UploadIntentTest extends TestCase
         ];
 
         $payload = [
-            'owner_store_id' => 'store-1',
-            'created_by_user_id' => 'user-1',
-            'purpose' => MediaPurpose::Product->value,
+            'owner_user_id' => 'user-1',
         ];
 
         $this->withHeaders($headers)->postJson('/api/media/uploads', $payload)->assertCreated();
@@ -121,29 +112,26 @@ class UploadIntentTest extends TestCase
             ->withHeaders($headers)
             ->postJson('/api/media/uploads', [
                 ...$payload,
-                'owner_store_id' => 'store-2',
+                'owner_user_id' => 'user-2',
             ])
             ->assertConflict();
     }
 
-    public function test_intent_creation_requires_enabled_variants_for_purpose(): void
+    public function test_intent_creation_requires_enabled_variants(): void
     {
         $this->seed(VariantSeeder::class);
-        Variant::query()->whereHas('purposes', fn ($query) => $query->where('purpose', MediaPurpose::Banner->value))
-            ->update(['enabled' => false]);
+        Variant::query()->update(['enabled' => false]);
         config(['image_service.service_api.bearer_token' => 'test-service-token']);
 
         $this
             ->withHeaders([
                 'Authorization' => 'Bearer test-service-token',
-                'Idempotency-Key' => 'banner-without-variants',
+                'Idempotency-Key' => 'without-variants',
             ])
             ->postJson('/api/media/uploads', [
-                'owner_store_id' => 'store-1',
-                'created_by_user_id' => 'user-1',
-                'purpose' => MediaPurpose::Banner->value,
+                'owner_user_id' => 'user-1',
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('purpose');
+            ->assertJsonValidationErrors('variants');
     }
 }

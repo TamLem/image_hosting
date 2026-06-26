@@ -26,7 +26,7 @@ final readonly class AuthenticateServiceRequest
 
         $request->attributes->set(
             'service_client_id',
-            config('image_service.service_api.client_id', 'ecommerce'),
+            config('image_service.service_api.client_id', 'client'),
         );
 
         return $next($request);

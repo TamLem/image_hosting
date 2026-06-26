@@ -10,8 +10,8 @@ Completed:
 - Phase 1 metadata and reference foundation.
 - Local PHP 8.3.31 setup with `gd`, `imagick`, `pdo_mysql`, and `sqlite3`.
 - Laravel app scaffold, health endpoints, readiness probe, and image-service check command.
-- Direct database-backed variants and purpose mappings.
-- Seeded initial legacy-compatible variants.
+- Direct database-backed variants.
+- Seeded initial ecommerce-compatible variants.
 - Media asset, generated variant, and upload intent schema.
 - Asset reference and deterministic storage path helpers.
 - Service-authenticated upload intent creation.
@@ -76,17 +76,17 @@ Owns:
 - asset browsing, inspection, upload, and lifecycle management
 - variant definition management
 
-### Ecommerce API
+### Consumer application API
 
 Owns:
 
 - user authentication
-- store authorization
+- domain authorization and ownership rules
 - server-to-server upload-intent requests
-- validation of asset references during product and store mutations
+- validation of asset references during domain mutations
 - persistence of `img:<asset-id>` references
 
-### Storefront and backoffice
+### Consumer frontend
 
 Own:
 
@@ -99,19 +99,19 @@ Own:
 ### Image-service admin UI
 
 The image service includes a small operational UI for trusted administrators.
-It is separate from the seller backoffice and is not publicly accessible.
+It is separate from consumer-facing UI and is not publicly accessible.
 
 It owns:
 
 - browsing and filtering assets
-- manually uploading assets for a selected store and purpose
+- manually uploading assets for a selected owner user
 - inspecting source metadata and generated variants
 - copying asset references and public URLs
 - soft-deleting, restoring, and retrying failed assets
 - creating, editing, enabling, disabling, and previewing variants
 - viewing basic storage and processing health
 
-Only the image-service repository is currently present. Ecommerce and frontend
+Only the image-service repository is currently present. Consumer API and frontend
 integration work must be applied in their respective repositories.
 
 ## 3. Proposed Image-Service Structure
@@ -121,8 +121,7 @@ app/
   Console/Commands/
     CleanupExpiredUploads.php
   Enums/
-    AssetPurpose.php
-    AssetStatus.php
+    MediaAssetStatus.php
   Http/Controllers/
     Admin/
       AssetController.php
@@ -141,7 +140,6 @@ app/
     MediaAssetVariant.php
     MediaUploadIntent.php
     Variant.php
-    VariantPurpose.php
   Services/Media/
     AssetReference.php
     ImageInspector.php
@@ -173,10 +171,8 @@ Required columns:
 | Column | Notes |
 |---|---|
 | `id` | ULID primary key; immutable and hard to enumerate |
-| `owner_store_id` | Indexed external store identifier |
-| `created_by_user_id` | External actor identifier |
-| `purpose` | Product, variant, logo, or banner |
-| `variant_snapshot` | JSON snapshot of enabled definitions for the asset purpose |
+| `owner_user_id` | Indexed external user identifier supplied by the consumer service |
+| `variant_snapshot` | JSON snapshot of enabled variant definitions |
 | `status` | Pending, uploading, ready, failed, or deleted |
 | `original_filename` | Sanitized informational value |
 | `detected_media_type` | Server-detected type |
@@ -206,8 +202,9 @@ creation time.
 Store:
 
 - asset ID
-- store and actor IDs
-- purpose and a JSON snapshot of applicable enabled variants
+- owner user ID
+- service client ID and idempotency key
+- JSON snapshot of enabled variants
 - SHA-256 hash of the random upload token
 - declared filename, media type, and bytes
 - expiry time
@@ -240,18 +237,8 @@ Edits apply only to future upload intents. Intent creation copies the applicable
 definitions into `media_upload_intents.variant_snapshot`, and the asset keeps
 the same snapshot. Existing files are never regenerated or overwritten.
 
-### `variant_purposes`
-
-Map each variant to one or more allowed purposes:
-
-```text
-product
-variant
-logo
-banner
-```
-
-The service selects all enabled variants mapped to the requested purpose.
+The service selects all enabled variants for each upload. The consumer
+application decides how asset references are used in its own domain.
 
 ## 5. API Contract
 
@@ -265,8 +252,8 @@ DELETE /api/media/assets/{asset}
 
 `POST /api/media/uploads`:
 
-1. authenticate the ecommerce service
-2. validate purpose, store, declared size, and idempotency key
+1. authenticate the consumer service
+2. validate owner user ID, declared size, and idempotency key
 3. create or return the idempotent asset and intent
 4. generate a cryptographically random, single-asset upload token
 5. persist only its hash
@@ -352,14 +339,14 @@ Show:
 Provide a paginated thumbnail grid or table showing:
 
 - thumbnail and asset reference
-- store ID and purpose
+- owner user ID
 - status
 - variant snapshot
 - source dimensions and byte size
 - created and ready dates
 
-Support filters for asset ID/reference, store ID, purpose, status, and
-created date range.
+Support filters for asset ID/reference, owner user ID, status, and created date
+range.
 
 The detail page shows source metadata, checksums, failure information, and every
 generated variant with its preview, dimensions, format, byte size, and public
@@ -381,10 +368,8 @@ may remain in public caches.
 Provide a multipart form with:
 
 - file
-- owner store ID
-- actor/user ID or explicit `admin` actor
-- purpose
-- applicable enabled variants
+- owner user ID
+- all enabled variants
 
 Admin uploads use the same validation and processing services as API uploads.
 They must not create a second ingestion path. Show generated previews and
@@ -394,9 +379,8 @@ actionable validation or processing errors.
 
 Provide:
 
-- list variants grouped by purpose
+- list variants
 - create, edit, reorder, enable, disable, and remove variants
-- map variants to allowed purposes
 - preview changes using committed representative fixtures
 
 Saving validates all dimensions and encoding settings. Changes affect future
@@ -408,8 +392,7 @@ screens, permanent purge, and general digital asset management features.
 
 ## 7. Variant Definition Model
 
-Seed the database with the existing nine named variants so legacy layouts
-remain stable:
+Seed the database with the existing ecommerce-compatible named variants:
 
 | Variant | Size | Fit |
 |---|---:|---|
@@ -427,8 +410,8 @@ The database is the runtime source of truth. Cache enabled variants briefly and
 invalidate the cache after an admin edit. Do not silently fall back to
 hard-coded definitions when the database is unavailable.
 
-Map variants to allowed purposes. A product upload generates only enabled
-product variants. Every output includes WebP and either JPEG or PNG:
+Every upload generates all enabled variants. Every output includes WebP and
+either JPEG or PNG:
 
 - use PNG fallback when transparency is present
 - otherwise use JPEG fallback
@@ -475,7 +458,7 @@ Implement before any external pilot:
 - JPEG, PNG, and optionally WebP input allowlist
 - no original filename in any storage path
 - metadata stripping after orientation correction
-- per-service and per-store rate limits
+- per-service and per-user rate limits
 - generic client errors with detailed sanitized server logs
 - no credentials or upload tokens in URLs or logs
 - isolated admin, public-delivery, and service-API route groups
@@ -520,7 +503,7 @@ Deliver:
 - enums and guarded state transitions
 - ULID asset identifiers
 - asset reference parser/serializer
-- variant and purpose-mapping tables
+- variant table
 - seeded initial variants
 - database-backed variant registry, validation, snapshots, and cache invalidation
 - deterministic private and public path generation
@@ -528,7 +511,7 @@ Deliver:
 Exit criteria:
 
 - schema constraints and model tests pass
-- invalid statuses, purposes, and variant definitions are rejected
+- invalid statuses and variant definitions are rejected
 - paths cannot contain client-controlled segments
 - variant edits affect future snapshots without changing existing assets
 
@@ -536,7 +519,7 @@ Exit criteria:
 
 Deliver:
 
-- ecommerce service authentication
+- consumer service authentication
 - create-intent endpoint
 - idempotency handling
 - random upload token generation and hashing
@@ -567,7 +550,7 @@ Exit criteria:
 - representative fixtures produce all required outputs
 - corrupt, spoofed, oversized, and animated inputs are rejected
 - no public output is visible after partial processing failure
-- transparency is retained for logo fixtures
+- transparency is retained for transparent fixtures
 
 ### Phase 4 — Asset API and delivery
 
@@ -597,7 +580,7 @@ Deliver:
 - admin upload using the shared ingestion pipeline
 - reference and URL copying
 - retry, soft-delete, and restore actions
-- variant create, edit, reorder, enable, disable, purpose mapping, and preview flows
+- variant create, edit, reorder, enable, disable, and preview flows
 - audit records for privileged actions
 
 Exit criteria:
@@ -609,25 +592,25 @@ Exit criteria:
 - invalid variant definitions cannot be saved
 - existing assets retain their stored variant snapshots and URLs
 
-### Phase 6 — Ecommerce integration
+### Phase 6 — Consumer application integration
 
-Deliver in the ecommerce API repository:
+Deliver in the consumer API repository:
 
 - client for service-authenticated intent creation
 - authorization check before requesting an intent
 - `img:` reference support
-- asset validation on product, variant, logo, and banner mutations
+- asset validation on domain mutations
 - feature flag to switch new uploads between legacy and internal providers
 
 Exit criteria:
 
-- a seller cannot create or reuse an asset for another store
-- pending, failed, missing, deleted, and wrong-purpose assets are rejected
+- users cannot create or reuse assets outside consumer-service authorization
+- pending, failed, missing, and deleted assets are rejected
 - disabling the feature restores legacy upload behavior
 
 ### Phase 7 — Frontend integration
 
-Deliver in storefront/backoffice repositories:
+Deliver in consumer frontend repositories:
 
 - shared parser and resolver for `img:`, `cf:`, and unprefixed legacy IDs
 - provider-neutral `HostedImage`
@@ -652,13 +635,13 @@ Deliver:
 - database and filesystem backup job
 - restore runbook and tested restore
 - Plesk deployment and rollback runbook
-- limited-store feature-flag rollout
+- limited-client feature-flag rollout
 
 Exit criteria:
 
 - backup restoration is demonstrated
 - storage, processor, and database readiness checks are monitored
-- pilot stores pass functional and visual checks
+- pilot clients pass functional and visual checks
 - rollback leaves all legacy images operational
 
 ## 11. Test Matrix
@@ -669,11 +652,10 @@ Exit criteria:
 - token hashing and expiry
 - idempotency
 - state transitions
-- purpose-to-variant authorization
 - path generation
 - crop and resize calculations
 - output-format choice from transparency
-- variant definition validation, snapshot immutability, and purpose mapping
+- variant definition validation and snapshot immutability
 
 ### Feature and integration
 
@@ -698,21 +680,21 @@ Exit criteria:
 - asset browsing, filtering, pagination, and detail
 - admin upload through the shared ingestion pipeline
 - retry, soft-delete, and restore admin actions
-- variant CRUD and purpose-mapping validation
+- variant CRUD validation
 - existing assets retaining their original variant snapshot
 
 ### Visual
 
 Maintain committed fixtures for:
 
-- square, portrait, and landscape products
-- transparent logo
-- wide banner
+- square, portrait, and landscape images
+- transparent image
+- wide image
 - small source
 - EXIF-rotated source
 
-Create a contact sheet for each purpose's variants and approve it before pilot
-rollout. This is the gate for crop policy and encoding-quality values.
+Create a contact sheet for enabled variants and approve it before pilot rollout.
+This is the gate for crop policy and encoding-quality values.
 
 ## 12. Deployment Checklist
 
@@ -764,14 +746,14 @@ After v1 stability:
 
 V1 is complete when:
 
-- authorized sellers can upload every supported image purpose
+- authorized consumers can upload images
 - all required variants and formats are atomically published
 - public files are immutable, cacheable, and statically served
 - domain records persist only validated `img:` references for new uploads
 - legacy references continue to render
-- cross-store and wrong-purpose asset use is rejected
+- unauthorized asset use is rejected by the consumer service
 - failed and partial uploads cannot be published or saved
 - administrators can browse, upload, inspect, retry, delete, and restore assets
-- administrators can safely version and activate database-backed definitions
+- administrators can safely manage database-backed variant definitions
 - health checks, logs, cleanup, backups, and restore procedures work
 - the Plesk pilot passes functional, security, visual, and rollback checks

@@ -25,20 +25,9 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('variant_purposes', function (Blueprint $table): void {
-            $table->ulid('id')->primary();
-            $table->foreignUlid('variant_id')->constrained()->cascadeOnDelete();
-            $table->enum('purpose', ['product', 'variant', 'logo', 'banner']);
-
-            $table->unique(['variant_id', 'purpose']);
-            $table->index('purpose');
-        });
-
         Schema::create('media_assets', function (Blueprint $table): void {
             $table->ulid('id')->primary();
-            $table->string('owner_store_id')->index();
-            $table->string('created_by_user_id');
-            $table->enum('purpose', ['product', 'variant', 'logo', 'banner']);
+            $table->string('owner_user_id')->index();
             $table->json('variant_snapshot');
             $table->enum('status', ['pending', 'uploading', 'ready', 'failed', 'deleted'])->default('pending');
             $table->string('original_filename')->nullable();
@@ -56,7 +45,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['status', 'created_at']);
-            $table->index(['owner_store_id', 'purpose', 'status']);
+            $table->index(['owner_user_id', 'status']);
         });
 
         Schema::create('media_asset_variants', function (Blueprint $table): void {
@@ -81,11 +70,9 @@ return new class extends Migration
         Schema::create('media_upload_intents', function (Blueprint $table): void {
             $table->ulid('id')->primary();
             $table->foreignUlid('asset_id')->unique()->constrained('media_assets')->cascadeOnDelete();
-            $table->string('owner_store_id');
-            $table->string('created_by_user_id');
+            $table->string('owner_user_id');
             $table->string('service_client_id');
             $table->string('idempotency_key', 160);
-            $table->enum('purpose', ['product', 'variant', 'logo', 'banner']);
             $table->json('variant_snapshot');
             $table->char('upload_token_hash', 64)->unique();
             $table->string('declared_filename')->nullable();
@@ -105,7 +92,6 @@ return new class extends Migration
         Schema::dropIfExists('media_upload_intents');
         Schema::dropIfExists('media_asset_variants');
         Schema::dropIfExists('media_assets');
-        Schema::dropIfExists('variant_purposes');
         Schema::dropIfExists('variants');
     }
 };

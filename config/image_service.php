@@ -21,6 +21,6 @@ return [
 
     'service_api' => [
         'bearer_token' => env('IMAGE_SERVICE_API_TOKEN'),
-        'client_id' => env('IMAGE_SERVICE_CLIENT_ID', 'ecommerce'),
+        'client_id' => env('IMAGE_SERVICE_CLIENT_ID', 'client'),
     ],
 ];

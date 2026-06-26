@@ -6,7 +6,6 @@ use App\Enums\VariantFit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 #[Fillable([
@@ -61,10 +60,5 @@ class Variant extends Model
             'png_compression' => 'integer',
             'display_order' => 'integer',
         ];
-    }
-
-    public function purposes(): HasMany
-    {
-        return $this->hasMany(VariantPurpose::class);
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\MediaAssetStatus;
-use App\Enums\MediaPurpose;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -12,9 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 #[Fillable([
-    'owner_store_id',
-    'created_by_user_id',
-    'purpose',
+    'owner_user_id',
     'variant_snapshot',
     'status',
     'original_filename',
@@ -55,7 +52,6 @@ class MediaAsset extends Model
     protected function casts(): array
     {
         return [
-            'purpose' => MediaPurpose::class,
             'status' => MediaAssetStatus::class,
             'variant_snapshot' => 'array',
             'source_width' => 'integer',

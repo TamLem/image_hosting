@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\MediaAssetStatus;
-use App\Enums\MediaPurpose;
 use App\Enums\VariantFit;
 use App\Models\MediaAsset;
 use App\Models\Variant;
@@ -17,12 +16,11 @@ class VariantTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_seeds_all_legacy_variants_and_purpose_mappings(): void
+    public function test_it_seeds_all_legacy_variants(): void
     {
         $this->seed(VariantSeeder::class);
 
         $this->assertDatabaseCount('variants', 9);
-        $this->assertDatabaseCount('variant_purposes', 14);
         $this->assertSame(
             ['pd', 'pdm', 'pdt', 'pt', 'public', 'scoverd', 'scoverm', 'scpt', 'slogo'],
             Variant::query()->pluck('name')->sort()->values()->all(),
@@ -61,9 +59,7 @@ class VariantTest extends TestCase
         $snapshot = [$variant->only(['name', 'width', 'height', 'fit'])];
 
         $asset = MediaAsset::query()->create([
-            'owner_store_id' => 'store-1',
-            'created_by_user_id' => 'user-1',
-            'purpose' => MediaPurpose::Product,
+            'owner_user_id' => 'user-1',
             'variant_snapshot' => $snapshot,
             'status' => MediaAssetStatus::Pending,
         ]);
@@ -76,9 +72,7 @@ class VariantTest extends TestCase
     public function test_media_asset_status_transitions_are_guarded(): void
     {
         $asset = MediaAsset::query()->create([
-            'owner_store_id' => 'store-1',
-            'created_by_user_id' => 'user-1',
-            'purpose' => MediaPurpose::Product,
+            'owner_user_id' => 'user-1',
             'variant_snapshot' => [],
             'status' => MediaAssetStatus::Pending,
         ]);
