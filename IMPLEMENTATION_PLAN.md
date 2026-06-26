@@ -769,6 +769,8 @@ Deliver:
 - service-specific environment example — done
 - expired-intent and temporary-file cleanup schedule — done with
   `image-service:cleanup-uploads`
+- Plesk deployment script — done with `scripts/deploy-plesk.sh`
+- Plesk scheduler fallback script — done with `scripts/schedule-run.sh`
 - upload, validation, processing, and delivery metrics
 - disk capacity alert threshold
 - database and filesystem backup job

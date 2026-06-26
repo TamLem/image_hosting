@@ -92,6 +92,13 @@ Configure one Plesk scheduled task to run Laravel's scheduler every minute:
 php artisan schedule:run
 ```
 
+If Laravel Toolkit's Scheduled Tasks tab cannot run the scheduler directly, use
+the wrapper script:
+
+```bash
+PHP_BIN=/opt/plesk/php/8.3/bin/php bash scripts/schedule-run.sh
+```
+
 Health endpoints:
 
 - `GET /health/live` checks that Laravel can serve requests.
@@ -101,16 +108,28 @@ Health endpoints:
 ## Plesk
 
 Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
-to `public/`, configure production environment variables in the Toolkit, and
-run the standard optimized Composer install, migrations, storage link, and
-Laravel cache commands from its deployment script.
+to `public/` and configure production environment variables in the Toolkit.
+
+Use the deployment script after updating the application files:
+
+```bash
+bash scripts/deploy-plesk.sh
+```
+
+If the shell `php` binary is not PHP 8.3, pass the Plesk PHP binary explicitly:
+
+```bash
+PHP_BIN=/opt/plesk/php/8.3/bin/php bash scripts/deploy-plesk.sh
+```
+
+The script runs maintenance mode, optimized production Composer install,
+migrations, ecommerce variant seeding, `storage:link`, Laravel cache rebuilds,
+and `image-service:check`.
 
 Before exposing `/admin`, seed variants, create a database admin user, and
 create the required database-backed API clients:
 
 ```bash
-php artisan migrate --force
-php artisan db:seed --class=VariantSeeder --force
 php artisan image-service:admin:create --email=admin@example.com --name="Administrator"
 php artisan image-service:api-client:create --name="Consumer Production" --client-id=consumer-production
 ```
