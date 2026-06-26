@@ -23,4 +23,9 @@ return [
         'bearer_token' => env('IMAGE_SERVICE_API_TOKEN'),
         'client_id' => env('IMAGE_SERVICE_CLIENT_ID', 'client'),
     ],
+
+    'admin' => [
+        'username' => env('IMAGE_ADMIN_USERNAME', 'admin'),
+        'password' => env('IMAGE_ADMIN_PASSWORD'),
+    ],
 ];

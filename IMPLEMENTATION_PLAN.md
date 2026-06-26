@@ -21,6 +21,11 @@ Completed:
 - Synchronous image ingestion and processing with source metadata, WebP output,
   JPEG/PNG fallback output, generated-variant metadata, and failed-upload
   cleanup.
+- Asset read/delete API and default Plesk/static delivery configuration.
+- Local static delivery smoke check for generated-asset bytes, content type, and
+  missing generated-asset 404 behavior.
+- Simple server-rendered admin UI with env-backed login, asset browsing,
+  manual upload, soft delete, and DB-backed variant management.
 
 Verified:
 
@@ -34,13 +39,13 @@ In progress:
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
   implemented; remaining hardening is streamed temporary upload and broader
   corrupt/spoofed/animated fixture coverage.
-- Phase 4 asset API and delivery. Core API, default Plesk/static delivery
-  configuration, immutable headers, and missing-asset 404 policy are defined,
-  with remaining work around executable static-delivery smoke testing.
+- Phase 5 admin UI. Core pages and workflows are implemented and verified;
+  remaining work is hardening intentionally kept out of the first simple UI
+  pass.
 
 Next implementation target:
 
-- Finish Phase 4 static-delivery smoke testing, then move to Phase 5 admin UI.
+- Continue to cleanup commands and ingestion hardening.
 
 ## 1. Scope and Source of Truth
 
@@ -565,7 +570,12 @@ Exit criteria:
 
 ### Phase 4 — Asset API and delivery
 
-Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, public delivery URL builder in API responses, Apache/Plesk header rules, deployment check for the public storage symlink, and explicit 404 policy for missing generated variants. Direct static-delivery smoke testing remains.
+Status: code-side complete for v1. Implemented the service-authenticated asset
+status endpoint, soft-delete endpoint, public delivery URL builder in API
+responses, Apache/Plesk header rules, deployment check for the public storage
+symlink, explicit 404 policy for missing generated variants, and local static
+delivery smoke testing. Final Apache/Plesk runtime header verification remains a
+deployment checklist item.
 
 Deliver:
 
@@ -580,21 +590,33 @@ Exit criteria:
 
 - status accurately reports ready and failed assets
 - deleted assets cannot be newly associated
-- direct static requests return correct bytes, content type, and headers
+- direct static requests return correct bytes and content type locally
+- Apache/Plesk serves immutable cache and nosniff headers in deployment
 
 ### Phase 5 — Admin UI
 
+Status: core v1 implementation complete. Core session-protected Blade UI is
+implemented and verified with asset browsing/filtering, asset detail, manual
+upload through the shared ingestion pipeline, soft-delete, and direct DB-backed
+variant create/edit/enable/disable forms. Remaining work is hardening items
+intentionally kept out of the first simple UI pass.
+
 Deliver:
 
-- administrator authentication and route authorization
-- dashboard
-- paginated and filtered asset browser
-- asset detail and authorized source download
-- admin upload using the shared ingestion pipeline
-- reference and URL copying
-- retry, soft-delete, and restore actions
-- variant create, edit, reorder, enable, disable, and preview flows
-- audit records for privileged actions
+- administrator authentication and route authorization — done with env-backed
+  credentials and Laravel sessions
+- dashboard — done with status and variant counts
+- paginated and filtered asset browser — done for owner and status filters
+- asset detail — done for source metadata, generated variants, URLs, failure
+  details, and variant snapshot
+- admin upload using the shared ingestion pipeline — done
+- reference and URL copying — visible values are done; one-click clipboard
+  helpers are deferred
+- retry, soft-delete, and restore actions — soft-delete done; retry and restore
+  deferred
+- variant create, edit, reorder, enable, disable, and preview flows — create,
+  edit, reorder-by-display-order, enable, and disable done; previews deferred
+- audit records for privileged actions — deferred
 
 Exit criteria:
 

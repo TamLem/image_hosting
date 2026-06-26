@@ -27,6 +27,18 @@ php artisan serve
 The default local environment uses SQLite. Configure a local MySQL or MariaDB
 database before integration testing production migrations.
 
+For local admin access, set a password before starting the app:
+
+```dotenv
+IMAGE_ADMIN_USERNAME=admin
+IMAGE_ADMIN_PASSWORD=change-me-locally
+```
+
+Then open `http://127.0.0.1:8000/admin`. The admin UI is intentionally simple:
+it supports login, dashboard counts, asset browsing/filtering, manual upload,
+asset detail/soft-delete, and database-backed variant create/edit/enable/disable
+forms.
+
 ## Verification
 
 ```bash
@@ -47,6 +59,15 @@ Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
 to `public/`, configure production environment variables in the Toolkit, and
 run the standard optimized Composer install, migrations, storage link, and
 Laravel cache commands from its deployment script.
+
+Set these production-only values before exposing `/admin`:
+
+```dotenv
+IMAGE_ADMIN_USERNAME=...
+IMAGE_ADMIN_PASSWORD=...
+```
+
+If `IMAGE_ADMIN_PASSWORD` is empty, admin login is disabled.
 
 Generated public variants are written to `storage/app/public/images/assets` and
 served through Laravel's public storage symlink as:
