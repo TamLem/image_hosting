@@ -24,10 +24,15 @@ Completed:
 - Asset read/delete API and default Plesk/static delivery configuration.
 - Local static delivery smoke check for generated-asset bytes, content type, and
   missing generated-asset 404 behavior.
-- Simple server-rendered admin UI with env-backed login, asset browsing,
-  manual upload, soft delete, and DB-backed variant management.
+- Simple server-rendered admin UI with database-backed admin login, asset
+  browsing, gallery view, manual upload, soft delete, DB-backed variant
+  management, and API client management.
 - Service-specific `.env.example` cleaned up to retain only required app,
-  database, runtime, image-service, service API, and admin settings.
+  database, runtime, and image-service settings.
+- Seeded database admin bootstrap and removal of env-backed admin credential
+  loading.
+- Database-backed service API clients with hashed bearer secrets, create,
+  rotate, enable, disable, revoke, last-used, and request-count tracking.
 
 Verified:
 
@@ -44,8 +49,8 @@ In progress:
   Remaining hardening is streamed temporary upload and EXIF orientation fixture
   coverage.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
-  remaining work is hardening intentionally kept out of the first simple UI
-  pass.
+  remaining work is retry/restore, one-click copy helpers, previews, and audit
+  logging intentionally kept out of the first simple UI pass.
 - Phase 8 operations. Environment example cleanup is complete; remaining
   operational work is deployment smoke checks, Plesk runtime verification, and
   backup/restore runbooks.
@@ -94,7 +99,11 @@ Owns:
 - asset status and health endpoints
 - soft deletion and abandoned-upload cleanup
 - admin authentication and authorization
+- admin user persistence, seed/bootstrap flow, password hashing, and session
+  authentication
+- API client/user management for service credentials
 - asset browsing, inspection, upload, and lifecycle management
+- table and gallery browsing modes for assets
 - variant definition management
 
 ### Consumer application API
@@ -124,12 +133,13 @@ It is separate from consumer-facing UI and is not publicly accessible.
 
 It owns:
 
-- browsing and filtering assets
+- browsing and filtering assets in table and gallery views
 - manually uploading assets for a selected owner user
 - inspecting source metadata and generated variants
 - copying asset references and public URLs
 - soft-deleting, restoring, and retrying failed assets
 - creating, editing, enabling, disabling, and previewing variants
+- managing service API clients/users, credential rotation, and revocation
 - viewing basic storage and processing health
 
 Only the image-service repository is currently present. Consumer API and frontend
@@ -338,14 +348,31 @@ dialogs, but the UI must not require a client-side application framework.
 ### Authentication and access
 
 - use a dedicated `/admin` route group
-- require authenticated administrator accounts
+- require authenticated administrator accounts stored in the database
+- seed or bootstrap the first administrator during setup; do not depend on
+  long-lived admin credentials loaded from environment variables
 - integrate with the deployment's identity provider when one exists
-- otherwise use Laravel session authentication with provisioned users
+- otherwise use Laravel session authentication with provisioned database users
 - do not expose public registration or password reset in v1
 - require CSRF protection, secure cookies, login rate limiting, and session
   timeout
 - authorize every action server-side
 - audit uploads, variant changes, retries, deletion, and restore
+
+### API client management
+
+Administrators can manage service API clients from the admin UI:
+
+- list API clients/users
+- create a client and show the generated secret exactly once
+- rotate and revoke credentials
+- enable and disable clients
+- label clients by consuming application and environment
+- view last-used timestamp and basic request counts when available
+
+Persist only hashed API secrets. Environment-loaded service credentials are
+acceptable for initial bootstrap only and should be removed from the normal
+runtime path once database-backed API clients are implemented.
 
 ### Dashboard
 
@@ -371,6 +398,11 @@ Provide a paginated thumbnail grid or table showing:
 
 Support filters for asset ID/reference, owner user ID, status, and created date
 range.
+
+Provide both:
+
+- a table view for operational metadata and filtering
+- a gallery view for thumbnail-first browsing and quick visual inspection
 
 The detail page shows source metadata, checksums, failure information, and every
 generated variant with its preview, dimensions, format, byte size, and public
@@ -614,18 +646,24 @@ Exit criteria:
 
 ### Phase 5 — Admin UI
 
-Status: core v1 implementation complete. Core session-protected Blade UI is
-implemented and verified with asset browsing/filtering, asset detail, manual
-upload through the shared ingestion pipeline, soft-delete, and direct DB-backed
-variant create/edit/enable/disable forms. Remaining work is hardening items
-intentionally kept out of the first simple UI pass.
+Status: core v1 implementation mostly complete. Core session-protected Blade UI
+is implemented and verified with seeded database-backed admin login, asset
+browsing/filtering in table and gallery modes, asset detail, manual upload
+through the shared ingestion pipeline, soft-delete, direct DB-backed variant
+create/edit/enable/disable forms, and API client management. Remaining work is
+hardening intentionally kept out of the first simple UI pass.
 
 Deliver:
 
-- administrator authentication and route authorization — done with env-backed
-  credentials and Laravel sessions
+- administrator authentication and route authorization — done with seeded
+  database-backed admin users and Laravel sessions
+- remove env admin credential loading from normal runtime after DB admin users
+  are implemented — done
+- API client/user management — done for create, rotate, enable, disable, revoke,
+  last-used timestamp, and request count
 - dashboard — done with status and variant counts
 - paginated and filtered asset browser — done for owner and status filters
+- asset gallery view — done
 - asset detail — done for source metadata, generated variants, URLs, failure
   details, and variant snapshot
 - admin upload using the shared ingestion pipeline — done
@@ -640,8 +678,12 @@ Deliver:
 Exit criteria:
 
 - unauthenticated and unauthorized users cannot access admin data or actions
+- initial administrator can be seeded or bootstrapped without committing secrets
+- admin login no longer depends on env username/password
+- administrators can create, rotate, disable, and revoke service API clients
 - an administrator can upload and inspect an asset end to end
-- asset filters and pagination work with realistic record counts
+- asset filters, pagination, table view, and gallery view work with realistic
+  record counts
 - variant edits affect future uploads only
 - invalid variant definitions cannot be saved
 - existing assets retain their stored variant snapshots and URLs
@@ -737,7 +779,10 @@ Exit criteria:
 - ready asset status and soft deletion
 - cache headers and content types
 - admin authentication and authorization
+- seeded database admin users and removal of env admin credential loading
+- admin API client/user management
 - asset browsing, filtering, pagination, and detail
+- asset gallery view
 - admin upload through the shared ingestion pipeline
 - retry, soft-delete, and restore admin actions
 - variant CRUD validation
@@ -765,7 +810,9 @@ This is the gate for crop policy and encoding-quality values.
 - confirm WebP encoder availability
 - set upload, POST, memory, and execution limits
 - configure database and application secrets
-- provision administrators or configure the existing identity provider
+- seed/bootstrap the initial administrator or configure the existing identity
+  provider
+- create or rotate database-backed service API clients
 - deny web access to private and temporary storage
 - configure immutable headers for generated assets
 - run migrations
@@ -814,6 +861,10 @@ V1 is complete when:
 - unauthorized asset use is rejected by the consumer service
 - failed and partial uploads cannot be published or saved
 - administrators can browse, upload, inspect, retry, delete, and restore assets
+- administrators can browse assets in both table and gallery views
+- administrators can manage database-backed service API clients
+- administrator authentication uses seeded/provisioned database users instead
+  of env-loaded credentials
 - administrators can safely manage database-backed variant definitions
 - health checks, logs, cleanup, backups, and restore procedures work
 - the Plesk pilot passes functional, security, visual, and rollback checks

@@ -15,14 +15,14 @@ class AssetApiTest extends TestCase
     public function test_service_can_fetch_ready_asset_delivery_metadata(): void
     {
         config([
-            'image_service.service_api.bearer_token' => 'test-service-token',
             'filesystems.disks.image_public.url' => 'https://images.example.test/assets',
         ]);
+        $token = $this->createApiClientToken();
 
         $asset = $this->readyAsset();
 
         $this
-            ->withToken('test-service-token')
+            ->withToken($token)
             ->getJson('/api/media/assets/'.$asset->id)
             ->assertOk()
             ->assertJsonPath('assetId', $asset->id)
@@ -39,7 +39,7 @@ class AssetApiTest extends TestCase
 
     public function test_service_can_fetch_failed_asset_status(): void
     {
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $asset = MediaAsset::query()->create([
             'owner_user_id' => 'user-1',
@@ -50,7 +50,7 @@ class AssetApiTest extends TestCase
         ]);
 
         $this
-            ->withToken('test-service-token')
+            ->withToken($token)
             ->getJson('/api/media/assets/'.$asset->id)
             ->assertOk()
             ->assertJsonPath('status', 'failed')
@@ -60,7 +60,7 @@ class AssetApiTest extends TestCase
 
     public function test_service_authentication_is_required_for_asset_api(): void
     {
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $this->createApiClientToken();
 
         $this
             ->getJson('/api/media/assets/01J00000000000000000000000')
@@ -69,12 +69,12 @@ class AssetApiTest extends TestCase
 
     public function test_service_can_soft_delete_asset(): void
     {
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $asset = $this->readyAsset();
 
         $this
-            ->withToken('test-service-token')
+            ->withToken($token)
             ->deleteJson('/api/media/assets/'.$asset->id)
             ->assertOk()
             ->assertJsonPath('status', 'deleted')

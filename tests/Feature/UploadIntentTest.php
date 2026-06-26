@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiClient;
 use App\Models\MediaUploadIntent;
 use App\Models\Variant;
 use Database\Seeders\VariantSeeder;
@@ -15,11 +16,11 @@ class UploadIntentTest extends TestCase
     public function test_service_can_create_an_upload_intent(): void
     {
         $this->seed(VariantSeeder::class);
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $response = $this
             ->withHeaders([
-                'Authorization' => 'Bearer test-service-token',
+                'Authorization' => 'Bearer '.$token,
                 'Idempotency-Key' => 'user-1-upload-1',
             ])
             ->postJson('/api/media/uploads', [
@@ -52,9 +53,26 @@ class UploadIntentTest extends TestCase
 
     public function test_service_authentication_is_required(): void
     {
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $this->createApiClientToken();
 
         $this
+            ->postJson('/api/media/uploads', [
+                'owner_user_id' => 'user-1',
+            ])
+            ->assertUnauthorized();
+    }
+
+    public function test_disabled_api_client_is_rejected(): void
+    {
+        ApiClient::query()->create([
+            'name' => 'Disabled client',
+            'client_id' => 'disabled-client',
+            'secret_hash' => hash('sha256', 'disabled-secret'),
+            'enabled' => false,
+        ]);
+
+        $this
+            ->withToken('disabled-secret')
             ->postJson('/api/media/uploads', [
                 'owner_user_id' => 'user-1',
             ])
@@ -64,10 +82,10 @@ class UploadIntentTest extends TestCase
     public function test_idempotent_retry_returns_same_logical_intent_without_revealing_token_again(): void
     {
         $this->seed(VariantSeeder::class);
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $headers = [
-            'Authorization' => 'Bearer test-service-token',
+            'Authorization' => 'Bearer '.$token,
             'Idempotency-Key' => 'same-request',
         ];
 
@@ -95,10 +113,10 @@ class UploadIntentTest extends TestCase
     public function test_reusing_idempotency_key_with_different_payload_is_rejected(): void
     {
         $this->seed(VariantSeeder::class);
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $headers = [
-            'Authorization' => 'Bearer test-service-token',
+            'Authorization' => 'Bearer '.$token,
             'Idempotency-Key' => 'conflict',
         ];
 
@@ -121,11 +139,11 @@ class UploadIntentTest extends TestCase
     {
         $this->seed(VariantSeeder::class);
         Variant::query()->update(['enabled' => false]);
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken();
 
         $this
             ->withHeaders([
-                'Authorization' => 'Bearer test-service-token',
+                'Authorization' => 'Bearer '.$token,
                 'Idempotency-Key' => 'without-variants',
             ])
             ->postJson('/api/media/uploads', [

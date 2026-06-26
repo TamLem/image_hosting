@@ -36,6 +36,33 @@ class AdminAssetTest extends TestCase
             ->assertDontSee('user-2');
     }
 
+    public function test_admin_can_browse_assets_in_gallery_view(): void
+    {
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [],
+            'status' => MediaAssetStatus::Ready,
+        ]);
+
+        MediaAssetVariant::query()->create([
+            'asset_id' => $asset->id,
+            'variant_name' => 'pdt',
+            'format' => 'webp',
+            'width' => 100,
+            'height' => 100,
+            'bytes' => 90,
+            'checksum' => str_repeat('b', 64),
+            'storage_path' => $asset->id.'/pdt.webp',
+            'public_url_path' => '/storage/images/assets/'.$asset->id.'/pdt.webp',
+        ]);
+
+        $this->actingAsAdmin()
+            ->get('/admin/assets?view=gallery')
+            ->assertOk()
+            ->assertSee('gallery-card')
+            ->assertSee('/storage/images/assets/'.$asset->id.'/pdt.webp');
+    }
+
     public function test_admin_can_view_and_delete_asset(): void
     {
         $asset = MediaAsset::query()->create([
@@ -94,10 +121,5 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertSame('user-1', $asset->owner_user_id);
         $this->assertDatabaseCount('media_asset_variants', 18);
-    }
-
-    private function actingAsAdmin(): self
-    {
-        return $this->withSession(['image_admin_authenticated' => true]);
     }
 }

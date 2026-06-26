@@ -21,20 +21,18 @@ final class UploadAuthorization
         return hash_equals($hash, $this->hashToken($token));
     }
 
-    public function bearerTokenMatches(?string $configuredToken, ?string $providedToken): bool
+    public function extractBearerToken(?string $providedToken): ?string
     {
-        if (! is_string($configuredToken) || $configuredToken === '') {
-            return false;
-        }
-
         if (! is_string($providedToken) || $providedToken === '') {
-            return false;
+            return null;
         }
 
         if (! Str::startsWith($providedToken, 'Bearer ')) {
-            return false;
+            return null;
         }
 
-        return hash_equals($configuredToken, substr($providedToken, 7));
+        $token = substr($providedToken, 7);
+
+        return $token === '' ? null : $token;
     }
 }

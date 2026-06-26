@@ -19,6 +19,7 @@ composer install
 cp .env.example .env
 php artisan key:generate
 php artisan migrate
+php artisan db:seed
 php artisan storage:link
 php artisan image-service:check
 php artisan serve
@@ -27,17 +28,21 @@ php artisan serve
 The default local environment uses SQLite. Configure a local MySQL or MariaDB
 database before integration testing production migrations.
 
-For local admin access, set a password before starting the app:
+`php artisan db:seed` creates the ecommerce-compatible variants and an initial
+database admin user. The admin password is generated and printed once; store it
+when the seeder runs. If you only need to create the initial admin later, run:
 
-```dotenv
-IMAGE_ADMIN_USERNAME=admin
-IMAGE_ADMIN_PASSWORD=change-me-locally
+```bash
+php artisan db:seed --class=AdminUserSeeder
 ```
 
-Then open `http://127.0.0.1:8000/admin`. The admin UI is intentionally simple:
-it supports login, dashboard counts, asset browsing/filtering, manual upload,
-asset detail/soft-delete, and database-backed variant create/edit/enable/disable
-forms.
+Then open `http://127.0.0.1:8000/admin`. The admin UI supports login, dashboard
+counts, asset browsing/filtering in table or gallery mode, manual upload, asset
+detail/soft-delete, database-backed variant create/edit/enable/disable forms,
+and API client management.
+
+Create service API credentials from Admin → API clients. The generated bearer
+secret is shown once and only its SHA-256 hash is stored.
 
 ## Verification
 
@@ -74,14 +79,9 @@ to `public/`, configure production environment variables in the Toolkit, and
 run the standard optimized Composer install, migrations, storage link, and
 Laravel cache commands from its deployment script.
 
-Set these production-only values before exposing `/admin`:
-
-```dotenv
-IMAGE_ADMIN_USERNAME=...
-IMAGE_ADMIN_PASSWORD=...
-```
-
-If `IMAGE_ADMIN_PASSWORD` is empty, admin login is disabled.
+Before exposing `/admin`, seed or provision a database admin user and create the
+required database-backed API clients from the admin UI. Admin login no longer
+uses environment-loaded username/password credentials.
 
 Generated public variants are written to `storage/app/public/images/assets` and
 served through Laravel's public storage symlink as:

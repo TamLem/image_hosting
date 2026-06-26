@@ -36,11 +36,21 @@
         .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .badge { display: inline-block; border-radius: 999px; padding: 2px 8px; background: #e2e8f0; font-size: 12px; }
         .pagination { margin-top: 16px; }
+        .view-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+        .view-tabs a { padding: 6px 10px; border-radius: 999px; background: #e2e8f0; color: #17202a; }
+        .view-tabs a.active { background: #155eef; color: white; }
+        .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+        .gallery-card { display: block; background: white; border: 1px solid #dde1e6; border-radius: 10px; overflow: hidden; color: inherit; }
+        .gallery-card:hover { text-decoration: none; border-color: #155eef; }
+        .gallery-thumb { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: #e5e7eb; }
+        .gallery-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+        .gallery-meta { padding: 10px; display: grid; gap: 6px; }
         pre { white-space: pre-wrap; background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; }
     </style>
 </head>
 <body>
-@if (session()->get('image_admin_authenticated') === true)
+@auth
+@if (auth()->user()?->is_admin)
     <header>
         <strong>Image Admin</strong>
         <nav>
@@ -48,6 +58,7 @@
             <a href="{{ route('admin.assets.index') }}">Assets</a>
             <a href="{{ route('admin.uploads.create') }}">Upload</a>
             <a href="{{ route('admin.variants.index') }}">Variants</a>
+            <a href="{{ route('admin.api-clients.index') }}">API clients</a>
             <a href="{{ route('health.ready') }}">Readiness</a>
         </nav>
         <form method="post" action="{{ route('admin.logout') }}">
@@ -56,6 +67,7 @@
         </form>
     </header>
 @endif
+@endauth
 
 <main>
     @if (session('status'))

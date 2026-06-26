@@ -3,15 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 final class AuthController extends Controller
 {
     public function create(): View|RedirectResponse
     {
-        if (session()->get('image_admin_authenticated') === true) {
+        if (Auth::check() && Auth::user()?->is_admin === true) {
             return redirect()->route('admin.dashboard');
         }
 
@@ -21,33 +24,31 @@ final class AuthController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'username' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:255'],
         ]);
 
-        $configuredUsername = (string) config('image_service.admin.username', 'admin');
-        $configuredPassword = config('image_service.admin.password');
+        $user = User::query()
+            ->where('email', $validated['email'])
+            ->where('is_admin', true)
+            ->first();
 
-        $valid = is_string($configuredPassword)
-            && $configuredPassword !== ''
-            && hash_equals($configuredUsername, $validated['username'])
-            && hash_equals($configuredPassword, $validated['password']);
-
-        if (! $valid) {
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
             return back()
-                ->withErrors(['username' => 'Invalid admin credentials.'])
-                ->onlyInput('username');
+                ->withErrors(['email' => 'Invalid admin credentials.'])
+                ->onlyInput('email');
         }
 
+        Auth::login($user);
         $request->session()->regenerate();
-        $request->session()->put('image_admin_authenticated', true);
 
         return redirect()->intended(route('admin.dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse
     {
-        $request->session()->forget('image_admin_authenticated');
+        Auth::logout();
+        $request->session()->invalidate();
         $request->session()->regenerateToken();
 
         return redirect()->route('admin.login');

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 final class EnsureAdminAuthenticated
@@ -13,7 +14,7 @@ final class EnsureAdminAuthenticated
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->session()->get('image_admin_authenticated') === true) {
+        if (Auth::check() && Auth::user()?->is_admin === true) {
             return $next($request);
         }
 

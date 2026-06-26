@@ -8,6 +8,7 @@
 
     <div class="panel">
         <form method="get" action="{{ route('admin.assets.index') }}" class="grid">
+            <input type="hidden" name="view" value="{{ $viewMode }}">
             <div class="field">
                 <label for="owner_user_id">Owner user ID</label>
                 <input id="owner_user_id" name="owner_user_id" value="{{ $filters['owner_user_id'] ?? '' }}">
@@ -28,7 +29,16 @@
         </form>
     </div>
 
-    @include('admin.assets._table', ['assets' => $assets])
+    <div class="view-tabs">
+        <a class="{{ $viewMode === 'table' ? 'active' : '' }}" href="{{ route('admin.assets.index', [...$filters, 'view' => 'table']) }}">Table</a>
+        <a class="{{ $viewMode === 'gallery' ? 'active' : '' }}" href="{{ route('admin.assets.index', [...$filters, 'view' => 'gallery']) }}">Gallery</a>
+    </div>
+
+    @if ($viewMode === 'gallery')
+        @include('admin.assets._gallery', ['assets' => $assets])
+    @else
+        @include('admin.assets._table', ['assets' => $assets])
+    @endif
 
     <div class="pagination">
         {{ $assets->links() }}

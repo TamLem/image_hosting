@@ -234,11 +234,14 @@ class UploadContentTest extends TestCase
      */
     private function createIntent(string $bytes, string $declaredMediaType = 'image/jpeg'): array
     {
-        config(['image_service.service_api.bearer_token' => 'test-service-token']);
+        $token = $this->createApiClientToken(
+            clientId: 'client-'.str()->ulid()->toString(),
+            token: 'test-service-token-'.str()->ulid()->toString(),
+        );
 
         $response = $this
             ->withHeaders([
-                'Authorization' => 'Bearer test-service-token',
+                'Authorization' => 'Bearer '.$token,
                 'Idempotency-Key' => str()->ulid()->toString(),
             ])
             ->postJson('/api/media/uploads', [

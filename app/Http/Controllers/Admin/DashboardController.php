@@ -26,6 +26,7 @@ final class DashboardController extends Controller
             'variantCount' => Variant::query()->count(),
             'enabledVariantCount' => Variant::query()->where('enabled', true)->count(),
             'recentAssets' => MediaAsset::query()
+                ->with('variants')
                 ->latest()
                 ->limit(10)
                 ->get(),

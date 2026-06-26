@@ -21,9 +21,12 @@ final class AssetController extends Controller
         $validated = validator($request->query(), [
             'owner_user_id' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::enum(MediaAssetStatus::class)],
+            'view' => ['nullable', Rule::in(['table', 'gallery'])],
         ])->validate();
 
-        $query = MediaAsset::query()->latest();
+        $query = MediaAsset::query()
+            ->with('variants')
+            ->latest();
 
         if (($validated['owner_user_id'] ?? null) !== null) {
             $query->where('owner_user_id', $validated['owner_user_id']);
@@ -37,6 +40,7 @@ final class AssetController extends Controller
             'assets' => $query->paginate(25)->withQueryString(),
             'filters' => $validated,
             'statuses' => MediaAssetStatus::cases(),
+            'viewMode' => $validated['view'] ?? 'table',
         ]);
     }
 

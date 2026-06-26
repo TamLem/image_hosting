@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,38 +18,38 @@ class AdminAuthTest extends TestCase
 
     public function test_admin_can_login_and_logout(): void
     {
-        config([
-            'image_service.admin.username' => 'admin',
-            'image_service.admin.password' => 'secret',
+        User::factory()->admin()->create([
+            'email' => 'admin@example.test',
+            'password' => 'secret',
         ]);
 
         $this->post('/admin/login', [
-            'username' => 'admin',
+            'email' => 'admin@example.test',
             'password' => 'secret',
         ])
             ->assertRedirect('/admin');
 
-        $this->assertTrue(session()->get('image_admin_authenticated'));
+        $this->assertAuthenticated();
 
         $this->post('/admin/logout')
             ->assertRedirect('/admin/login');
 
-        $this->assertNull(session()->get('image_admin_authenticated'));
+        $this->assertGuest();
     }
 
-    public function test_login_fails_when_password_is_not_configured(): void
+    public function test_login_fails_for_non_admin_user(): void
     {
-        config([
-            'image_service.admin.username' => 'admin',
-            'image_service.admin.password' => null,
+        User::factory()->create([
+            'email' => 'user@example.test',
+            'password' => 'secret',
         ]);
 
         $this->from('/admin/login')
             ->post('/admin/login', [
-                'username' => 'admin',
+                'email' => 'user@example.test',
                 'password' => 'secret',
             ])
             ->assertRedirect('/admin/login')
-            ->assertSessionHasErrors('username');
+            ->assertSessionHasErrors('email');
     }
 }

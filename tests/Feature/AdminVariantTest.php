@@ -81,9 +81,4 @@ class AdminVariantTest extends TestCase
             ->assertRedirect('/admin/variants/create')
             ->assertSessionHasErrors(['name', 'width']);
     }
-
-    private function actingAsAdmin(): self
-    {
-        return $this->withSession(['image_admin_authenticated' => true]);
-    }
 }
