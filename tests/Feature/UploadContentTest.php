@@ -6,10 +6,13 @@ use App\Enums\MediaAssetStatus;
 use App\Models\MediaAsset;
 use App\Models\MediaUploadIntent;
 use App\Services\Media\AssetStoragePath;
+use App\Services\Media\UploadAuthorization;
 use Database\Seeders\VariantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Imagick;
+use ImagickPixel;
 use Tests\TestCase;
 
 class UploadContentTest extends TestCase
@@ -77,10 +80,159 @@ class UploadContentTest extends TestCase
         $this->assertSame('declared_size_mismatch', $asset->failure_code);
     }
 
+    public function test_upload_content_rejects_corrupt_image_that_spoofs_jpeg_header(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = "\xff\xd8\xff\xe0".str_repeat('not-an-image', 8);
+        $intent = $this->createIntent($bytes, declaredMediaType: 'image/jpeg');
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('decode_failed', $asset->failure_code);
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicDirectory($asset->id));
+    }
+
+    public function test_upload_content_rejects_declared_media_type_spoofing(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->jpegBytes();
+        $intent = $this->createIntent($bytes, declaredMediaType: 'image/png');
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('declared_media_type_mismatch', $asset->failure_code);
+    }
+
+    public function test_upload_content_rejects_oversized_body(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->jpegBytes();
+        $intent = $this->createIntent($bytes);
+        config(['image_service.limits.maximum_upload_kib' => 1]);
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('upload_too_large', $asset->failure_code);
+    }
+
+    public function test_upload_content_rejects_dimensions_above_limit(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->jpegBytes(width: 800, height: 600);
+        $intent = $this->createIntent($bytes);
+        config(['image_service.limits.maximum_dimension' => 500]);
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('dimensions_too_large', $asset->failure_code);
+    }
+
+    public function test_upload_content_rejects_pixel_count_above_limit(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->jpegBytes(width: 800, height: 600);
+        $intent = $this->createIntent($bytes);
+        config(['image_service.limits.maximum_pixels' => 100_000]);
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('pixel_count_too_large', $asset->failure_code);
+    }
+
+    public function test_upload_content_rejects_animated_webp(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->animatedWebpBytes();
+        $intent = $this->createIntent($bytes, declaredMediaType: 'image/webp');
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertUnprocessable();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('animated_image', $asset->failure_code);
+    }
+
+    public function test_upload_content_keeps_transparency_with_png_fallback(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->transparentPngBytes();
+        $intent = $this->createIntent($bytes, declaredMediaType: 'image/png');
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertOk()
+            ->assertJsonPath('status', 'ready')
+            ->assertJsonCount(18, 'variants');
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertSame('image/png', $asset->detected_media_type);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'png'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+    }
+
+    public function test_upload_content_removes_partial_public_outputs_after_processing_failure(): void
+    {
+        $this->fakeImageDisks();
+
+        $bytes = $this->jpegBytes();
+        $intent = $this->createCustomIntent($bytes, [
+            $this->variantSnapshot('pd'),
+            $this->variantSnapshot('../bad'),
+        ]);
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertServerError();
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->status);
+        $this->assertSame('processing_failed', $asset->failure_code);
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+    }
+
     /**
      * @return array{assetId: string, token: string}
      */
-    private function createIntent(string $bytes): array
+    private function createIntent(string $bytes, string $declaredMediaType = 'image/jpeg'): array
     {
         config(['image_service.service_api.bearer_token' => 'test-service-token']);
 
@@ -92,7 +244,7 @@ class UploadContentTest extends TestCase
             ->postJson('/api/media/uploads', [
                 'owner_user_id' => 'user-1',
                 'declared_filename' => 'image.jpg',
-                'declared_media_type' => 'image/jpeg',
+                'declared_media_type' => $declaredMediaType,
                 'declared_bytes' => strlen($bytes),
             ])
             ->assertCreated();
@@ -100,6 +252,44 @@ class UploadContentTest extends TestCase
         return [
             'assetId' => $response->json('assetId'),
             'token' => $response->json('upload.token'),
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $variantSnapshot
+     * @return array{assetId: string, token: string}
+     */
+    private function createCustomIntent(
+        string $bytes,
+        array $variantSnapshot,
+        string $declaredMediaType = 'image/jpeg',
+    ): array {
+        $authorization = app(UploadAuthorization::class);
+        $token = $authorization->generateToken();
+
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => $variantSnapshot,
+            'status' => MediaAssetStatus::Pending,
+            'original_filename' => 'image.jpg',
+        ]);
+
+        MediaUploadIntent::query()->create([
+            'asset_id' => $asset->id,
+            'owner_user_id' => 'user-1',
+            'service_client_id' => 'test',
+            'idempotency_key' => str()->ulid()->toString(),
+            'variant_snapshot' => $variantSnapshot,
+            'upload_token_hash' => $authorization->hashToken($token),
+            'declared_filename' => 'image.jpg',
+            'declared_media_type' => $declaredMediaType,
+            'declared_bytes' => strlen($bytes),
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        return [
+            'assetId' => $asset->id,
+            'token' => $token,
         ];
     }
 
@@ -130,9 +320,9 @@ class UploadContentTest extends TestCase
         Storage::fake('image_public');
     }
 
-    private function jpegBytes(): string
+    private function jpegBytes(int $width = 800, int $height = 600): string
     {
-        $image = imagecreatetruecolor(800, 600);
+        $image = imagecreatetruecolor($width, $height);
         $background = imagecolorallocate($image, 220, 40, 40);
         imagefill($image, 0, 0, $background);
 
@@ -143,5 +333,65 @@ class UploadContentTest extends TestCase
         imagedestroy($image);
 
         return $bytes;
+    }
+
+    private function transparentPngBytes(): string
+    {
+        $image = imagecreatetruecolor(800, 600);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+
+        $transparent = imagecolorallocatealpha($image, 0, 0, 0, 127);
+        imagefill($image, 0, 0, $transparent);
+
+        $accent = imagecolorallocatealpha($image, 20, 120, 220, 40);
+        imagefilledellipse($image, 400, 300, 300, 220, $accent);
+
+        ob_start();
+        imagepng($image);
+        $bytes = (string) ob_get_clean();
+
+        imagedestroy($image);
+
+        return $bytes;
+    }
+
+    private function animatedWebpBytes(): string
+    {
+        $animation = new Imagick;
+
+        foreach (['red', 'blue'] as $color) {
+            $frame = new Imagick;
+            $frame->newImage(40, 40, new ImagickPixel($color));
+            $frame->setImageFormat('webp');
+            $frame->setImageDelay(10);
+            $animation->addImage($frame);
+        }
+
+        $animation->setImageFormat('webp');
+        $bytes = $animation->getImagesBlob();
+        $animation->clear();
+        $animation->destroy();
+
+        return $bytes;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function variantSnapshot(string $name): array
+    {
+        return [
+            'name' => $name,
+            'width' => 400,
+            'height' => 400,
+            'fit' => 'cover',
+            'crop_position' => 'center',
+            'allow_upscale' => false,
+            'webp_quality' => 82,
+            'jpeg_quality' => 85,
+            'png_compression' => 6,
+            'preserve_transparency' => true,
+        ];
     }
 }

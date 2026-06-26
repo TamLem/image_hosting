@@ -39,8 +39,10 @@ Verified:
 In progress:
 
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
-  implemented; remaining hardening is streamed temporary upload and broader
-  corrupt/spoofed/animated fixture coverage.
+  implemented and broader validation fixtures now cover corrupt, spoofed,
+  oversized, animated, transparent, and partial-publication failure cases.
+  Remaining hardening is streamed temporary upload and EXIF orientation fixture
+  coverage.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   remaining work is hardening intentionally kept out of the first simple UI
   pass.
@@ -50,8 +52,8 @@ In progress:
 
 Next implementation target:
 
-- Harden ingestion fixtures for corrupt, spoofed, oversized, animated, and
-  transparency/orientation cases.
+- Add streamed temporary upload handling, then cover EXIF orientation with a
+  committed fixture.
 
 ## 1. Scope and Source of Truth
 
@@ -556,23 +558,34 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
+Status: in progress. Synchronous in-memory ingestion is implemented and covered
+for successful JPEG/PNG/WebP validation paths, corrupt JPEG headers, declared
+media-type spoofing, oversized bytes/dimensions/pixel counts, animated WebP
+rejection, transparent PNG fallback generation, and cleanup after partial public
+publication failure. Remaining work is streamed temporary upload handling and a
+real EXIF-orientation fixture.
+
 Deliver:
 
-- streamed temporary upload
-- file and resource-limit validation
-- orientation correction and metadata removal
-- all named variants
-- WebP and correct fallback generation
-- checksum and metadata recording
-- atomic publication
-- stable failure codes and cleanup
+- streamed temporary upload — deferred
+- file and resource-limit validation — done for byte, dimension, and pixel
+  limits
+- orientation correction and metadata removal — implemented; EXIF fixture still
+  needed
+- all named variants — done
+- WebP and correct fallback generation — done for JPEG and transparent PNG
+- checksum and metadata recording — done
+- atomic publication — cleanup verified after partial-publication failure;
+  true publish-after-all-success move remains a future hardening improvement
+- stable failure codes and cleanup — done for validation failures and cleanup
+  command paths
 
 Exit criteria:
 
 - representative fixtures produce all required outputs
-- corrupt, spoofed, oversized, and animated inputs are rejected
-- no public output is visible after partial processing failure
-- transparency is retained for transparent fixtures
+- corrupt, spoofed, oversized, and animated inputs are rejected — done
+- no public output is visible after partial processing failure — done
+- transparency is retained for transparent fixtures — done
 
 ### Phase 4 — Asset API and delivery
 
