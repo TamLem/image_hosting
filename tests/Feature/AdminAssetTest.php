@@ -69,6 +69,22 @@ class AdminAssetTest extends TestCase
             ->assertSee('/storage/images/assets/'.$asset->id.'/pdt.webp');
     }
 
+    public function test_admin_gallery_uses_canonical_source_preview_before_variants_are_generated(): void
+    {
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [],
+            'status' => MediaAssetStatus::Uploaded,
+            'source_storage_path' => AssetStoragePath::publicOriginal('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
+        ]);
+
+        $this->actingAsAdmin()
+            ->get('/admin/assets?view=gallery')
+            ->assertOk()
+            ->assertSee('gallery-card')
+            ->assertSee('/storage/images/assets/01JNXQZJ9Z6K6GQJ31C6BVPG1M/original.webp');
+    }
+
     public function test_admin_can_view_and_delete_asset(): void
     {
         $asset = MediaAsset::query()->create([

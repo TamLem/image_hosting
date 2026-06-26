@@ -4,11 +4,12 @@
             $thumbnail = $asset->variants->firstWhere('variant_name', 'pdt')
                 ?? $asset->variants->firstWhere('format', 'webp')
                 ?? $asset->variants->first();
+            $previewUrl = $thumbnail?->public_url_path ?? $asset->sourcePublicUrl();
         @endphp
         <a class="gallery-card" href="{{ route('admin.assets.show', $asset) }}">
             <div class="gallery-thumb">
-                @if ($thumbnail)
-                    <img src="{{ $thumbnail->public_url_path }}" alt="Asset {{ $asset->id }}">
+                @if ($previewUrl)
+                    <img src="{{ $previewUrl }}" alt="Asset {{ $asset->id }}">
                 @else
                     <span class="muted">No preview</span>
                 @endif

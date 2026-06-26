@@ -36,6 +36,16 @@
             <tr><th>Dimensions</th><td>{{ $asset->source_width && $asset->source_height ? $asset->source_width.'×'.$asset->source_height : '—' }}</td></tr>
             <tr><th>Size</th><td><x-admin.bytes :bytes="$asset->source_bytes" /></td></tr>
             <tr><th>Checksum</th><td class="mono">{{ $asset->source_checksum ?? '—' }}</td></tr>
+            <tr>
+                <th>Canonical WebP</th>
+                <td>
+                    @if ($representation['source']['url'])
+                        <a class="mono" href="{{ $representation['source']['url'] }}" target="_blank" rel="noreferrer">{{ $representation['source']['url'] }}</a>
+                    @else
+                        —
+                    @endif
+                </td>
+            </tr>
             <tr><th>Failure</th><td>{{ $asset->failure_code ? $asset->failure_code.': '.$asset->failure_detail : '—' }}</td></tr>
             </tbody>
         </table>
