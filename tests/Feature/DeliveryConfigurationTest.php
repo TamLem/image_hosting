@@ -12,6 +12,9 @@ class DeliveryConfigurationTest extends TestCase
 
         $this->assertIsString($htaccess);
         $this->assertStringContainsString('^/storage/images/assets/.+\.(webp|jpe?g|png)$', $htaccess);
+        $this->assertStringContainsString('Missing generated image assets should be plain 404s', $htaccess);
+        $this->assertStringContainsString('RewriteCond %{REQUEST_URI} ^/storage/images/assets/', $htaccess);
+        $this->assertStringContainsString('RewriteRule ^ - [R=404,L]', $htaccess);
         $this->assertStringContainsString('Cache-Control "public, max-age=31536000, immutable"', $htaccess);
         $this->assertStringContainsString('X-Content-Type-Options "nosniff"', $htaccess);
         $this->assertStringContainsString('AddType image/webp .webp', $htaccess);

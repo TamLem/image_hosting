@@ -34,9 +34,9 @@ In progress:
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
   implemented; remaining hardening is streamed temporary upload and broader
   corrupt/spoofed/animated fixture coverage.
-- Phase 4 asset API and delivery. Core API is implemented; Plesk/static
-  delivery configuration is now defined, with remaining work around executable
-  static-delivery smoke testing.
+- Phase 4 asset API and delivery. Core API, default Plesk/static delivery
+  configuration, immutable headers, and missing-asset 404 policy are defined,
+  with remaining work around executable static-delivery smoke testing.
 
 Next implementation target:
 
@@ -565,7 +565,7 @@ Exit criteria:
 
 ### Phase 4 — Asset API and delivery
 
-Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, public delivery URL builder in API responses, Apache/Plesk header rules, and deployment check for the public storage symlink. Direct static-delivery smoke testing and placeholder/not-found policy remain.
+Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, public delivery URL builder in API responses, Apache/Plesk header rules, deployment check for the public storage symlink, and explicit 404 policy for missing generated variants. Direct static-delivery smoke testing remains.
 
 Deliver:
 
@@ -574,7 +574,7 @@ Deliver:
 - public URL builder — done for API metadata
 - Plesk/static delivery configuration — done for default Laravel/Plesk symlink setup
 - immutable cache and MIME-sniffing headers — done in `public/.htaccess`
-- placeholder/not-found policy
+- placeholder/not-found policy — done; missing generated variants return 404, no placeholder substitution in v1
 
 Exit criteria:
 
