@@ -47,6 +47,20 @@ vendor/bin/pint --test
 php artisan image-service:check
 ```
 
+## Operations
+
+Expired or abandoned uploads are cleaned up by:
+
+```bash
+php artisan image-service:cleanup-uploads
+```
+
+The command marks expired pending uploads as failed, marks stale uploading
+assets as failed after 30 minutes by default, and removes temporary/source/partial
+public files for those failed uploads. It is scheduled every ten minutes through
+Laravel's scheduler. Use `--dry-run` to inspect candidates without changing
+metadata or files.
+
 Health endpoints:
 
 - `GET /health/live` checks that Laravel can serve requests.

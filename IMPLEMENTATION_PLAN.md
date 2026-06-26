@@ -45,13 +45,13 @@ In progress:
   remaining work is hardening intentionally kept out of the first simple UI
   pass.
 - Phase 8 operations. Environment example cleanup is complete; remaining
-  operational work is cleanup commands, deployment smoke checks, and Plesk
-  runtime verification.
+  operational work is deployment smoke checks, Plesk runtime verification, and
+  backup/restore runbooks.
 
 Next implementation target:
 
-- Implement cleanup commands for expired upload intents and abandoned pending
-  uploads, then harden ingestion fixtures.
+- Harden ingestion fixtures for corrupt, spoofed, oversized, animated, and
+  transparency/orientation cases.
 
 ## 1. Scope and Source of Truth
 
@@ -668,15 +668,15 @@ Exit criteria:
 
 ### Phase 8 — Operations and limited rollout
 
-Status: in progress. Service-specific environment documentation is cleaned up.
-Next operational implementation is scheduled cleanup for expired upload intents,
-abandoned pending uploads, temporary files, and related readiness/deployment
-checks.
+Status: in progress. Service-specific environment documentation and scheduled
+upload cleanup are implemented. Remaining operational work is deployment smoke
+checks, Plesk runtime verification, disk alerting, and backup/restore runbooks.
 
 Deliver:
 
 - service-specific environment example — done
-- expired-intent and temporary-file cleanup schedule
+- expired-intent and temporary-file cleanup schedule — done with
+  `image-service:cleanup-uploads`
 - upload, validation, processing, and delivery metrics
 - disk capacity alert threshold
 - database and filesystem backup job
