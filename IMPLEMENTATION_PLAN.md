@@ -37,7 +37,7 @@ In progress:
 
 Next implementation target:
 
-- Phase 4 asset API and delivery metadata.
+- Phase 4 asset API and delivery metadata. Core status and soft-delete API are now implemented; static delivery hardening remains.
 
 ## 1. Scope and Source of Truth
 
@@ -559,11 +559,13 @@ Exit criteria:
 
 ### Phase 4 — Asset API and delivery
 
+Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, and public delivery URL builder in API responses. Static server headers, placeholder/not-found policy, and direct request verification remain.
+
 Deliver:
 
-- asset status endpoint
-- soft-delete endpoint
-- public URL builder
+- asset status endpoint — done
+- soft-delete endpoint — done
+- public URL builder — done for API metadata
 - Plesk/static delivery configuration
 - immutable cache and MIME-sniffing headers
 - placeholder/not-found policy
