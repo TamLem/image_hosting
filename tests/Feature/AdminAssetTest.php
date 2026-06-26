@@ -53,7 +53,6 @@ class AdminAssetTest extends TestCase
         MediaAssetVariant::query()->create([
             'asset_id' => $asset->id,
             'variant_name' => 'pdt',
-            'format' => 'webp',
             'width' => 100,
             'height' => 100,
             'bytes' => 90,
@@ -82,7 +81,7 @@ class AdminAssetTest extends TestCase
             ->get('/admin/assets?view=gallery')
             ->assertOk()
             ->assertSee('gallery-card')
-            ->assertSee('/storage/images/assets/01JNXQZJ9Z6K6GQJ31C6BVPG1M/original.webp');
+            ->assertSee('/storage/images/assets/01JNXQZJ9Z6K6GQJ31C6BVPG1M/source.webp');
     }
 
     public function test_admin_can_view_and_delete_asset(): void
@@ -102,7 +101,6 @@ class AdminAssetTest extends TestCase
         MediaAssetVariant::query()->create([
             'asset_id' => $asset->id,
             'variant_name' => 'thumb',
-            'format' => 'webp',
             'width' => 100,
             'height' => 80,
             'bytes' => 1536,
@@ -139,7 +137,6 @@ class AdminAssetTest extends TestCase
         MediaAssetVariant::query()->create([
             'asset_id' => $asset->id,
             'variant_name' => 'thumb',
-            'format' => 'webp',
             'width' => 100,
             'height' => 80,
             'bytes' => 90,
@@ -192,8 +189,7 @@ class AdminAssetTest extends TestCase
         $this->assertNull($asset->failure_code);
         $this->assertNull($asset->failure_detail);
         $this->assertDatabaseCount('media_asset_variants', 1);
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     public function test_admin_retry_rejects_failed_asset_without_stored_source(): void
@@ -215,6 +211,8 @@ class AdminAssetTest extends TestCase
 
     public function test_admin_can_create_intent_and_upload_with_direct_raw_put(): void
     {
+        $this->useDatabaseQueue();
+
         Storage::fake('image_sources');
         Storage::fake('image_temp');
         Storage::fake('image_public');
@@ -254,7 +252,7 @@ class AdminAssetTest extends TestCase
         $this->assertDatabaseCount('media_asset_variants', 0);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
 
-        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+        $this->artisan('queue:work --stop-when-empty --max-jobs=5 --max-time=25')->assertExitCode(0);
 
         $this->assertSame(MediaAssetStatus::Ready, $asset->refresh()->status);
         $this->assertDatabaseCount('media_asset_variants', 9);
@@ -275,6 +273,11 @@ class AdminAssetTest extends TestCase
         return $bytes;
     }
 
+    private function useDatabaseQueue(): void
+    {
+        config(['queue.default' => 'database']);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -288,8 +291,6 @@ class AdminAssetTest extends TestCase
             'crop_position' => 'center',
             'allow_upscale' => false,
             'webp_quality' => 82,
-            'jpeg_quality' => 85,
-            'png_compression' => 6,
             'preserve_transparency' => true,
         ];
     }

@@ -64,15 +64,15 @@ php artisan image-service:check
 
 ## Operations
 
-Uploaded assets are processed into WebP variants by:
+Uploaded assets enqueue WebP variant generation automatically after the source
+WebP is stored. On Plesk, Laravel's scheduler drains queued work every minute:
 
 ```bash
-php artisan image-service:process-assets --limit=5
+php artisan queue:work --stop-when-empty --max-jobs=5 --max-time=25
 ```
 
-The command claims assets in `uploaded` status, generates WebP-only named
-variants from the canonical WebP source, and marks each asset `ready`. It is
-scheduled every minute through Laravel's scheduler.
+The scheduled queue worker claims queued processing jobs, generates WebP-only
+named variants from the source WebP, and marks each asset `ready`.
 
 Expired or abandoned uploads are cleaned up by:
 
@@ -155,7 +155,13 @@ Generated public variants are written to `storage/app/public/images/assets` and
 served through Laravel's public storage symlink as:
 
 ```text
-/storage/images/assets/{asset}/{variant}.{webp|jpg|png}
+/storage/images/assets/{asset}/{variant}.webp
+```
+
+The normalized source preview is served as:
+
+```text
+/storage/images/assets/{asset}/source.webp
 ```
 
 For the default Apache/Plesk setup:

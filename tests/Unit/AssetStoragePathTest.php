@@ -19,19 +19,15 @@ class AssetStoragePathTest extends TestCase
         );
         $this->assertSame(
             self::ASSET_ID.'/preview-card.webp',
-            AssetStoragePath::temporaryVariant(self::ASSET_ID, 'preview-card', 'webp'),
+            AssetStoragePath::temporaryVariant(self::ASSET_ID, 'preview-card'),
         );
         $this->assertSame(
             self::ASSET_ID.'/upload',
             AssetStoragePath::temporarySource(self::ASSET_ID),
         );
         $this->assertSame(
-            self::ASSET_ID.'/preview-card.jpg',
-            AssetStoragePath::publicVariant(self::ASSET_ID, 'preview-card', 'jpg'),
-        );
-        $this->assertSame(
-            self::ASSET_ID.'/preview-card.png',
-            AssetStoragePath::publicVariant(self::ASSET_ID, 'preview-card', 'png'),
+            self::ASSET_ID.'/source.webp',
+            AssetStoragePath::publicOriginal(self::ASSET_ID),
         );
     }
 
@@ -39,22 +35,19 @@ class AssetStoragePathTest extends TestCase
     public function test_it_rejects_unsafe_path_inputs(
         string $assetId,
         string $variant,
-        string $format,
     ): void {
         $this->expectException(InvalidArgumentException::class);
 
-        AssetStoragePath::publicVariant($assetId, $variant, $format);
+        AssetStoragePath::publicVariant($assetId, $variant);
     }
 
     public static function unsafePathInputs(): array
     {
         return [
-            'invalid asset id' => ['../asset', 'thumbnail', 'webp'],
-            'path traversal variant' => [self::ASSET_ID, '../source', 'webp'],
-            'uppercase variant' => [self::ASSET_ID, 'Product-Card', 'webp'],
-            'variant underscore' => [self::ASSET_ID, 'product_card', 'webp'],
-            'unsupported format' => [self::ASSET_ID, 'thumbnail', 'gif'],
-            'format path suffix' => [self::ASSET_ID, 'thumbnail', 'jpg/../../x'],
+            'invalid asset id' => ['../asset', 'thumbnail'],
+            'path traversal variant' => [self::ASSET_ID, '../source'],
+            'uppercase variant' => [self::ASSET_ID, 'Product-Card'],
+            'variant underscore' => [self::ASSET_ID, 'product_card'],
         ];
     }
 }

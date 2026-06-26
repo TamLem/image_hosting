@@ -29,6 +29,11 @@
 
     <div class="panel">
         <h2>Source</h2>
+        @if ($representation['source']['url'])
+            <p>
+                <img src="{{ $representation['source']['url'] }}" alt="Source preview for asset {{ $asset->id }}" style="max-width: 240px; max-height: 240px; object-fit: contain; border: 1px solid #dde1e6; border-radius: 8px;">
+            </p>
+        @endif
         <table>
             <tbody>
             <tr><th>Original filename</th><td>{{ $asset->original_filename ?? '—' }}</td></tr>
@@ -37,7 +42,7 @@
             <tr><th>Size</th><td><x-admin.bytes :bytes="$asset->source_bytes" /></td></tr>
             <tr><th>Checksum</th><td class="mono">{{ $asset->source_checksum ?? '—' }}</td></tr>
             <tr>
-                <th>Canonical WebP</th>
+                <th>Source WebP</th>
                 <td>
                     @if ($representation['source']['url'])
                         <a class="mono" href="{{ $representation['source']['url'] }}" target="_blank" rel="noreferrer">{{ $representation['source']['url'] }}</a>
@@ -57,7 +62,6 @@
             <thead>
             <tr>
                 <th>Name</th>
-                <th>Format</th>
                 <th>Dimensions</th>
                 <th>Size</th>
                 <th>URL</th>
@@ -67,13 +71,12 @@
             @forelse ($representation['variants'] as $variant)
                 <tr>
                     <td>{{ $variant['name'] }}</td>
-                    <td>{{ $variant['format'] }}</td>
                     <td>{{ $variant['width'] }}×{{ $variant['height'] }}</td>
                     <td><x-admin.bytes :bytes="$variant['bytes']" /></td>
                     <td><a class="mono" href="{{ $variant['url'] }}" target="_blank" rel="noreferrer">{{ $variant['url'] }}</a></td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="muted">No generated variants.</td></tr>
+                <tr><td colspan="4" class="muted">No generated variants.</td></tr>
             @endforelse
             </tbody>
         </table>

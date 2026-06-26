@@ -60,11 +60,9 @@ final readonly class AssetRepresentation
         return $asset->variants
             ->sortBy([
                 ['variant_name', 'asc'],
-                ['format', 'asc'],
             ])
             ->map(fn (MediaAssetVariant $variant): array => [
                 'name' => $variant->variant_name,
-                'format' => $variant->format,
                 'width' => $variant->width,
                 'height' => $variant->height,
                 'bytes' => $variant->bytes,

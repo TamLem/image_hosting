@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MediaAssetStatus;
+use App\Models\MediaAsset;
 use App\Models\Variant;
 use Database\Seeders\VariantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,8 +23,6 @@ class AdminVariantTest extends TestCase
                 'fit' => 'cover',
                 'crop_position' => 'center',
                 'webp_quality' => 80,
-                'jpeg_quality' => 82,
-                'png_compression' => 6,
                 'display_order' => 20,
                 'enabled' => '1',
                 'preserve_transparency' => '1',
@@ -50,8 +50,6 @@ class AdminVariantTest extends TestCase
                 'fit' => 'contain',
                 'crop_position' => 'center',
                 'webp_quality' => 75,
-                'jpeg_quality' => 76,
-                'png_compression' => 7,
                 'display_order' => 1,
             ])
             ->assertRedirect('/admin/variants/'.$variant->id.'/edit');
@@ -74,11 +72,66 @@ class AdminVariantTest extends TestCase
                 'fit' => 'cover',
                 'crop_position' => 'center',
                 'webp_quality' => 80,
-                'jpeg_quality' => 82,
-                'png_compression' => 6,
                 'display_order' => 0,
             ])
             ->assertRedirect('/admin/variants/create')
             ->assertSessionHasErrors(['name', 'width']);
+    }
+
+    public function test_admin_can_retire_and_restore_variant(): void
+    {
+        $this->seed(VariantSeeder::class);
+        $variant = Variant::query()->where('name', 'pd')->firstOrFail();
+
+        $this->actingAsAdmin()
+            ->patch('/admin/variants/'.$variant->id.'/retire')
+            ->assertRedirect('/admin/variants');
+
+        $variant->refresh();
+
+        $this->assertFalse($variant->enabled);
+        $this->assertNotNull($variant->retired_at);
+
+        $this->actingAsAdmin()
+            ->patch('/admin/variants/'.$variant->id.'/restore')
+            ->assertRedirect('/admin/variants');
+
+        $this->assertNull($variant->refresh()->retired_at);
+    }
+
+    public function test_admin_can_delete_unused_variant(): void
+    {
+        $variant = Variant::query()->create([
+            'name' => 'unused',
+            'width' => 100,
+            'height' => 100,
+            'fit' => 'cover',
+            'crop_position' => 'center',
+            'webp_quality' => 80,
+        ]);
+
+        $this->actingAsAdmin()
+            ->delete('/admin/variants/'.$variant->id)
+            ->assertRedirect('/admin/variants');
+
+        $this->assertDatabaseMissing('variants', ['id' => $variant->id]);
+    }
+
+    public function test_admin_cannot_delete_referenced_variant(): void
+    {
+        $this->seed(VariantSeeder::class);
+        $variant = Variant::query()->where('name', 'pd')->firstOrFail();
+
+        MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [['name' => 'pd']],
+            'status' => MediaAssetStatus::Pending,
+        ]);
+
+        $this->actingAsAdmin()
+            ->delete('/admin/variants/'.$variant->id)
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('variants', ['id' => $variant->id]);
     }
 }

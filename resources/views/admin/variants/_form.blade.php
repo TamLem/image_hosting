@@ -38,14 +38,6 @@
         <label for="webp_quality">WebP quality</label>
         <input id="webp_quality" type="number" min="1" max="100" name="webp_quality" value="{{ old('webp_quality', $variant->webp_quality) }}" required>
     </div>
-    <div class="field">
-        <label for="jpeg_quality">JPEG quality</label>
-        <input id="jpeg_quality" type="number" min="1" max="100" name="jpeg_quality" value="{{ old('jpeg_quality', $variant->jpeg_quality) }}" required>
-    </div>
-    <div class="field">
-        <label for="png_compression">PNG compression</label>
-        <input id="png_compression" type="number" min="0" max="9" name="png_compression" value="{{ old('png_compression', $variant->png_compression) }}" required>
-    </div>
 </div>
 
 <div class="field checkbox">

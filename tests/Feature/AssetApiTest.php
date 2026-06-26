@@ -31,7 +31,6 @@ class AssetApiTest extends TestCase
             ->assertJsonPath('status', 'ready')
             ->assertJsonPath('source.mediaType', 'image/jpeg')
             ->assertJsonPath('variants.0.name', 'pd')
-            ->assertJsonPath('variants.0.format', 'webp')
             ->assertJsonPath('variants.0.path', strtoupper($asset->id).'/pd.webp')
             ->assertJsonPath('variants.0.url', 'https://images.example.test/assets/'.strtoupper($asset->id).'/pd.webp')
             ->assertJsonPath('failure', null);
@@ -113,7 +112,6 @@ class AssetApiTest extends TestCase
 
         $asset->variants()->create([
             'variant_name' => 'pd',
-            'format' => 'webp',
             'width' => 1200,
             'height' => 1200,
             'bytes' => 45678,

@@ -20,9 +20,9 @@ class CleanupExpiredUploadsTest extends TestCase
         $asset = $this->createAsset(MediaAssetStatus::Pending);
         $this->createIntent($asset, now()->subMinute());
 
-        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'), 'partial');
+        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd'), 'partial');
         Storage::disk('image_sources')->put(AssetStoragePath::privateSource($asset->id), 'source');
-        Storage::disk('image_public')->put(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'), 'partial-public');
+        Storage::disk('image_public')->put(AssetStoragePath::publicVariant($asset->id, 'pd'), 'partial-public');
 
         $this->artisan('image-service:cleanup-uploads')
             ->assertSuccessful();
@@ -31,9 +31,9 @@ class CleanupExpiredUploadsTest extends TestCase
 
         $this->assertSame(MediaAssetStatus::Failed, $asset->status);
         $this->assertSame('upload_expired', $asset->failure_code);
-        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporaryVariant($asset->id, 'pd'));
         Storage::disk('image_sources')->assertMissing(AssetStoragePath::privateSource($asset->id));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     public function test_cleanup_marks_abandoned_uploading_asset_failed_and_removes_partial_files(): void
@@ -42,8 +42,8 @@ class CleanupExpiredUploadsTest extends TestCase
         $asset = $this->createAsset(MediaAssetStatus::Uploading);
         $asset->forceFill(['updated_at' => now()->subMinutes(45)])->saveQuietly();
 
-        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'), 'partial');
-        Storage::disk('image_public')->put(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'), 'partial-public');
+        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd'), 'partial');
+        Storage::disk('image_public')->put(AssetStoragePath::publicVariant($asset->id, 'pd'), 'partial-public');
 
         $this->artisan('image-service:cleanup-uploads --abandoned-uploading-minutes=30')
             ->assertSuccessful();
@@ -52,8 +52,8 @@ class CleanupExpiredUploadsTest extends TestCase
 
         $this->assertSame(MediaAssetStatus::Failed, $asset->status);
         $this->assertSame('upload_abandoned', $asset->failure_code);
-        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporaryVariant($asset->id, 'pd'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     public function test_cleanup_dry_run_does_not_change_metadata_or_files(): void
@@ -62,13 +62,13 @@ class CleanupExpiredUploadsTest extends TestCase
         $asset = $this->createAsset(MediaAssetStatus::Pending);
         $this->createIntent($asset, now()->subMinute());
 
-        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'), 'partial');
+        Storage::disk('image_temp')->put(AssetStoragePath::temporaryVariant($asset->id, 'pd'), 'partial');
 
         $this->artisan('image-service:cleanup-uploads --dry-run')
             ->assertSuccessful();
 
         $this->assertSame(MediaAssetStatus::Pending, $asset->refresh()->status);
-        Storage::disk('image_temp')->assertExists(AssetStoragePath::temporaryVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_temp')->assertExists(AssetStoragePath::temporaryVariant($asset->id, 'pd'));
     }
 
     private function fakeImageDisks(): void

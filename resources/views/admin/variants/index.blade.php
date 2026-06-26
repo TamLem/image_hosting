@@ -15,6 +15,7 @@
             <th>Quality</th>
             <th>Order</th>
             <th>Enabled</th>
+            <th>Retired</th>
             <th></th>
         </tr>
         </thead>
@@ -24,13 +25,36 @@
                 <td class="mono">{{ $variant->name }}</td>
                 <td>{{ $variant->width }}×{{ $variant->height }}</td>
                 <td>{{ $variant->fit->value }}</td>
-                <td>WebP {{ $variant->webp_quality }} / JPEG {{ $variant->jpeg_quality }} / PNG {{ $variant->png_compression }}</td>
+                <td>WebP {{ $variant->webp_quality }}</td>
                 <td>{{ $variant->display_order }}</td>
                 <td>{{ $variant->enabled ? 'yes' : 'no' }}</td>
-                <td><a href="{{ route('admin.variants.edit', $variant) }}">Edit</a></td>
+                <td>{{ $variant->retired_at?->format('Y-m-d H:i') ?? 'no' }}</td>
+                <td>
+                    <div class="actions">
+                        <a href="{{ route('admin.variants.edit', $variant) }}">Edit</a>
+                        @if ($variant->retired_at)
+                            <form method="post" action="{{ route('admin.variants.restore', $variant) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit">Restore</button>
+                            </form>
+                        @else
+                            <form method="post" action="{{ route('admin.variants.retire', $variant) }}" onsubmit="return confirm('Retire this variant for future uploads?');">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit">Retire</button>
+                            </form>
+                        @endif
+                        <form method="post" action="{{ route('admin.variants.destroy', $variant) }}" onsubmit="return confirm('Delete this unused variant? Referenced variants cannot be deleted.');">
+                            @csrf
+                            @method('DELETE')
+                            <button class="danger" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
             </tr>
         @empty
-            <tr><td colspan="7" class="muted">No variants configured.</td></tr>
+            <tr><td colspan="8" class="muted">No variants configured.</td></tr>
         @endforelse
         </tbody>
     </table>

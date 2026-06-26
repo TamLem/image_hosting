@@ -80,16 +80,15 @@ final readonly class AssetVariantProcessor
         $rows = [];
 
         foreach ($asset->variant_snapshot as $variant) {
-            $processed = $this->processor->process($bytes, $variant, 'webp');
-            $temporaryPath = AssetStoragePath::temporaryVariant($asset->id, $variant['name'], 'webp');
-            $publicPath = AssetStoragePath::publicVariant($asset->id, $variant['name'], 'webp');
+            $processed = $this->processor->process($bytes, $variant);
+            $temporaryPath = AssetStoragePath::temporaryVariant($asset->id, $variant['name']);
+            $publicPath = AssetStoragePath::publicVariant($asset->id, $variant['name']);
 
             $temporaryDisk->put($temporaryPath, $processed->bytes);
             $publicDisk->put($publicPath, $temporaryDisk->get($temporaryPath));
 
             $rows[] = [
                 'variant_name' => $variant['name'],
-                'format' => 'webp',
                 'width' => $processed->width,
                 'height' => $processed->height,
                 'bytes' => strlen($processed->bytes),

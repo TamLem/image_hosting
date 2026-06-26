@@ -16,11 +16,10 @@ use Illuminate\Validation\ValidationException;
     'crop_position',
     'allow_upscale',
     'webp_quality',
-    'jpeg_quality',
-    'png_compression',
     'preserve_transparency',
     'display_order',
     'enabled',
+    'retired_at',
 ])]
 class Variant extends Model
 {
@@ -36,8 +35,6 @@ class Variant extends Model
                 'fit' => ['required', 'in:cover,contain'],
                 'crop_position' => ['required', 'in:center'],
                 'webp_quality' => ['required', 'integer', 'between:1,100'],
-                'jpeg_quality' => ['required', 'integer', 'between:1,100'],
-                'png_compression' => ['required', 'integer', 'between:0,9'],
             ]);
 
             if ($validator->fails()) {
@@ -53,11 +50,10 @@ class Variant extends Model
             'allow_upscale' => 'boolean',
             'preserve_transparency' => 'boolean',
             'enabled' => 'boolean',
+            'retired_at' => 'immutable_datetime',
             'width' => 'integer',
             'height' => 'integer',
             'webp_quality' => 'integer',
-            'jpeg_quality' => 'integer',
-            'png_compression' => 'integer',
             'display_order' => 'integer',
         ];
     }

@@ -17,11 +17,21 @@ return new class extends Migration
             $table->string('crop_position', 30)->default('center');
             $table->boolean('allow_upscale')->default(false);
             $table->unsignedTinyInteger('webp_quality')->default(82);
-            $table->unsignedTinyInteger('jpeg_quality')->default(85);
-            $table->unsignedTinyInteger('png_compression')->default(6);
             $table->boolean('preserve_transparency')->default(true);
             $table->unsignedInteger('display_order')->default(0);
             $table->boolean('enabled')->default(true)->index();
+            $table->timestamp('retired_at')->nullable()->index();
+            $table->timestamps();
+        });
+
+        Schema::create('api_clients', function (Blueprint $table): void {
+            $table->ulid('id')->primary();
+            $table->string('name', 120);
+            $table->string('client_id', 120)->unique();
+            $table->char('secret_hash', 64)->unique();
+            $table->boolean('enabled')->default(true)->index();
+            $table->timestamp('last_used_at')->nullable();
+            $table->unsignedBigInteger('request_count')->default(0);
             $table->timestamps();
         });
 
@@ -52,7 +62,6 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->foreignUlid('asset_id')->constrained('media_assets')->cascadeOnDelete();
             $table->string('variant_name', 100);
-            $table->string('format', 10);
             $table->unsignedInteger('width');
             $table->unsignedInteger('height');
             $table->unsignedBigInteger('bytes');
@@ -61,10 +70,7 @@ return new class extends Migration
             $table->string('public_url_path');
             $table->timestamp('created_at')->useCurrent();
 
-            $table->unique(
-                ['asset_id', 'variant_name', 'format'],
-                'media_asset_variants_asset_name_format_unique',
-            );
+            $table->unique(['asset_id', 'variant_name']);
         });
 
         Schema::create('media_upload_intents', function (Blueprint $table): void {
@@ -92,6 +98,7 @@ return new class extends Migration
         Schema::dropIfExists('media_upload_intents');
         Schema::dropIfExists('media_asset_variants');
         Schema::dropIfExists('media_assets');
+        Schema::dropIfExists('api_clients');
         Schema::dropIfExists('variants');
     }
 };

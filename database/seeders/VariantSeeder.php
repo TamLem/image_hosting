@@ -32,8 +32,6 @@ class VariantSeeder extends Seeder
                     'crop_position' => 'center',
                     'allow_upscale' => false,
                     'webp_quality' => 82,
-                    'jpeg_quality' => 85,
-                    'png_compression' => 6,
                     'preserve_transparency' => true,
                     'display_order' => $order,
                     'enabled' => true,

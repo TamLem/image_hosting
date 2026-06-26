@@ -3,6 +3,7 @@
 namespace App\Services\Media;
 
 use App\Enums\MediaAssetStatus;
+use App\Jobs\ProcessMediaAssetVariants;
 use App\Models\MediaAsset;
 use App\Models\MediaUploadIntent;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,7 @@ final readonly class UploadIngestor
             });
 
             $asset->transitionTo(MediaAssetStatus::Uploaded);
+            ProcessMediaAssetVariants::dispatch($asset->id)->afterCommit();
 
             return $this->assets->toArray($asset);
         } catch (ImageProcessingException $exception) {

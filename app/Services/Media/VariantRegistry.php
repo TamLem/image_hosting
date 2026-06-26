@@ -13,6 +13,7 @@ final class VariantRegistry
     {
         return Variant::query()
             ->where('enabled', true)
+            ->whereNull('retired_at')
             ->orderBy('display_order')
             ->orderBy('name')
             ->get()
@@ -24,8 +25,6 @@ final class VariantRegistry
                 'crop_position' => $variant->crop_position,
                 'allow_upscale' => $variant->allow_upscale,
                 'webp_quality' => $variant->webp_quality,
-                'jpeg_quality' => $variant->jpeg_quality,
-                'png_compression' => $variant->png_compression,
                 'preserve_transparency' => $variant->preserve_transparency,
             ])
             ->values()

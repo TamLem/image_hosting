@@ -4,7 +4,6 @@ namespace App\Services\Media;
 
 use Imagick;
 use ImagickException;
-use ImagickPixel;
 
 final class ImageProcessor
 {
@@ -35,7 +34,7 @@ final class ImageProcessor
     /**
      * @param  array<string, mixed>  $variant
      */
-    public function process(string $bytes, array $variant, string $format): ProcessedImage
+    public function process(string $bytes, array $variant): ProcessedImage
     {
         $image = $this->readSingleFrame($bytes);
 
@@ -43,13 +42,13 @@ final class ImageProcessor
             $this->normalizeOrientation($image);
             $image->stripImage();
             $image = $this->resize($image, $variant);
-            $this->encode($image, $variant, $format);
+            $this->encodeWebp($image, $variant);
 
             return new ProcessedImage(
                 $image->getImagesBlob(),
                 $image->getImageWidth(),
                 $image->getImageHeight(),
-                $format,
+                'webp',
             );
         } finally {
             $image->clear();
@@ -165,28 +164,10 @@ final class ImageProcessor
     /**
      * @param  array<string, mixed>  $variant
      */
-    private function encode(Imagick $image, array $variant, string $format): void
+    private function encodeWebp(Imagick $image, array $variant): void
     {
-        if ($format === 'webp') {
-            $image->setImageFormat('webp');
-            $image->setImageCompressionQuality((int) $variant['webp_quality']);
-
-            return;
-        }
-
-        if ($format === 'png') {
-            $image->setImageFormat('png');
-            $image->setImageCompressionQuality((int) $variant['png_compression']);
-
-            return;
-        }
-
-        $image->setImageBackgroundColor(new ImagickPixel('white'));
-        if (defined(Imagick::class.'::ALPHACHANNEL_REMOVE')) {
-            $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
-        }
-        $image->setImageFormat('jpeg');
-        $image->setImageCompressionQuality((int) $variant['jpeg_quality']);
+        $image->setImageFormat('webp');
+        $image->setImageCompressionQuality((int) $variant['webp_quality']);
     }
 
     private function hasTransparency(Imagick $image): bool

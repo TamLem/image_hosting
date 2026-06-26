@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'asset_id',
     'variant_name',
-    'format',
     'width',
     'height',
     'bytes',

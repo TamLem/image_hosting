@@ -20,7 +20,7 @@ final class AssetStoragePath
      */
     public static function publicOriginal(string $assetId): string
     {
-        return self::assetId($assetId).'/original.webp';
+        return self::assetId($assetId).'/source.webp';
     }
 
     /**
@@ -37,9 +37,8 @@ final class AssetStoragePath
     public static function temporaryVariant(
         string $assetId,
         string $variant,
-        string $format,
     ): string {
-        return self::variantPath($assetId, $variant, $format);
+        return self::variantPath($assetId, $variant);
     }
 
     /**
@@ -48,9 +47,8 @@ final class AssetStoragePath
     public static function publicVariant(
         string $assetId,
         string $variant,
-        string $format,
     ): string {
-        return self::variantPath($assetId, $variant, $format);
+        return self::variantPath($assetId, $variant);
     }
 
     public static function temporaryDirectory(string $assetId): string
@@ -66,13 +64,11 @@ final class AssetStoragePath
     private static function variantPath(
         string $assetId,
         string $variant,
-        string $format,
     ): string {
         return sprintf(
-            '%s/%s.%s',
+            '%s/%s.webp',
             self::publicDirectory($assetId),
             self::variant($variant),
-            self::format($format),
         );
     }
 
@@ -95,14 +91,5 @@ final class AssetStoragePath
         }
 
         return $variant;
-    }
-
-    private static function format(string $format): string
-    {
-        if (! in_array($format, ['webp', 'jpg', 'png'], true)) {
-            throw new InvalidArgumentException('Variant format must be webp, jpg, or png.');
-        }
-
-        return $format;
     }
 }

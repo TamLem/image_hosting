@@ -47,8 +47,6 @@ class VariantTest extends TestCase
             'fit' => VariantFit::Cover,
             'crop_position' => 'center',
             'webp_quality' => 82,
-            'jpeg_quality' => 85,
-            'png_compression' => 6,
         ]);
     }
 

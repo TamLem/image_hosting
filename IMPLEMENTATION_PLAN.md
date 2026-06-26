@@ -45,24 +45,21 @@ Verified:
 In progress:
 
 - Phase 3 ingestion and image processing. Upload now publishes a stripped,
-  oriented source WebP immediately. Next change is to make variant generation
-  automatically dispatched after upload while keeping heavy processing outside
-  the blocking upload response.
+  oriented source WebP immediately and automatically dispatches WebP variant
+  generation through Laravel's scheduled queue drain.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
-  retry/restore actions are implemented. Remaining work is one-click copy
-  helpers, previews, and audit logging intentionally kept out of the first
-  simple UI pass.
+  retry/restore actions, source/variant previews, and variant retire/delete
+  actions are implemented. Remaining work is one-click copy helpers and audit
+  logging intentionally kept out of the first simple UI pass.
 - Phase 8 operations. Environment example cleanup is complete; remaining
   operational work is deployment smoke checks, Plesk runtime verification, and
   backup/restore runbooks.
 
 Next implementation targets:
 
-1. Make post-upload variant generation automatic through a queued job drained
-   by Laravel's scheduler on Plesk.
-2. Remove remaining JPG/PNG output-format fields and UI references from variant
-   definitions, snapshots, processing, tests, docs, and seed data.
-3. Add admin retire/delete controls for variant definitions.
+1. Add operational metrics for upload, validation, processing, and delivery.
+2. Add backup/restore runbook and disk-capacity alert guidance.
+3. Add one-click copy helpers and lightweight admin audit records.
 
 ## 1. Scope and Source of Truth
 
@@ -517,9 +514,9 @@ generates WebP output only:
 - use deterministic center crop
 - snapshot applicable rules when creating an upload intent
 
-If future consumers require fallback formats, add them behind an explicit config
-switch or a second processing profile. They should not be part of the default
-shared-hosting v1 path.
+If future consumers require non-WebP output formats, add them behind an explicit
+config switch or a second processing profile. They should not be part of the
+default shared-hosting v1 path.
 
 Quality values are stored on definitions, not in controller constants.
 Establish initial values from visual and byte-size fixtures before production
@@ -636,10 +633,10 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
-Status: in progress. The upload request streams and validates the raw image,
+Status: code-side complete for v1. The upload request streams and validates the raw image,
 publishes a stripped and oriented source WebP, records source metadata, deletes
-temporary raw bytes, and returns with `uploaded` status. Next step is to make
-variant generation automatically dispatched after upload.
+temporary raw bytes, returns with `uploaded` status, and dispatches queued
+variant generation automatically.
 
 Deliver:
 
@@ -651,12 +648,12 @@ Deliver:
   response — done
 - immediate upload response with `uploaded` or equivalent processing-pending
   status — done
-- automatic post-upload variant job dispatch — pending
-- scheduler-driven queued job drain for Plesk — pending
+- automatic post-upload variant job dispatch — done
+- scheduler-driven queued job drain for Plesk — done
 - all named variants as WebP only — done
 - remove JPG/PNG fallback generation from default path — done
 - remove JPG/PNG fields and references from variant model, migrations, admin UI,
-  snapshots, processor, seed data, docs, and tests — pending
+  snapshots, processor, seed data, docs, and tests — done
 - atomic publication of generated WebP outputs — cleanup of partial variant
   outputs is done; true publish-after-all-success move remains future hardening
 - stable failure codes and cleanup — done for validation failures and deferred
@@ -719,17 +716,17 @@ Deliver:
   last-used timestamp, and request count
 - dashboard — done with status and variant counts
 - paginated and filtered asset browser — done for owner and status filters
-- asset gallery view — done
-- asset detail — done for source metadata, generated variants, URLs, failure
-  details, and variant snapshot
+- asset gallery view — done with source preview fallback and generated
+  thumbnail preference
+- asset detail — done for source preview, source metadata, generated variants,
+  URLs, failure details, and variant snapshot
 - admin upload using browser-direct raw `PUT` and the shared ingestion pipeline
   — done
 - reference and URL copying — visible values are done; one-click clipboard
   helpers are deferred
 - retry, soft-delete, and restore actions — done
-- variant create, edit, reorder, enable, disable, and preview flows — create,
-  edit, reorder-by-display-order, enable, and disable done; retire/delete and
-  previews deferred
+- variant create, edit, reorder, enable, disable, retire, and delete flows —
+  done; visual preview workflow deferred
 - audit records for privileged actions — deferred
 
 Exit criteria:
@@ -796,7 +793,7 @@ Deliver:
 - expired-intent and temporary-file cleanup schedule — done with
   `image-service:cleanup-uploads`
 - Plesk deployment script — done with `scripts/deploy-plesk.sh`
-- Plesk scheduler fallback script — done with `scripts/schedule-run.sh`
+- Plesk scheduler wrapper script — done with `scripts/schedule-run.sh`
 - upload, validation, processing, and delivery metrics
 - disk capacity alert threshold
 - database and filesystem backup job
@@ -907,7 +904,7 @@ After v1 stability:
 
 - long-running queue workers for higher-throughput asynchronous processing
 - AVIF output
-- optional non-WebP fallback formats behind explicit configuration
+- optional non-WebP output formats behind explicit configuration
 - permanent purge and configurable retention workflow
 - full database-to-filesystem reconciliation
 - historical migration manifest and batch tooling

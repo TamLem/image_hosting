@@ -2,7 +2,6 @@
     @forelse ($assets as $asset)
         @php
             $thumbnail = $asset->variants->firstWhere('variant_name', 'pdt')
-                ?? $asset->variants->firstWhere('format', 'webp')
                 ?? $asset->variants->first();
             $previewUrl = $thumbnail?->public_url_path ?? $asset->sourcePublicUrl();
         @endphp

@@ -37,6 +37,8 @@ Route::middleware(EnsureAdminAuthenticated::class)
         Route::patch('/api-clients/{apiClient}/enable', [AdminApiClientController::class, 'enable'])->name('api-clients.enable');
         Route::patch('/api-clients/{apiClient}/disable', [AdminApiClientController::class, 'disable'])->name('api-clients.disable');
         Route::delete('/api-clients/{apiClient}', [AdminApiClientController::class, 'destroy'])->name('api-clients.destroy');
+        Route::patch('/variants/{variant}/retire', [AdminVariantController::class, 'retire'])->name('variants.retire');
+        Route::patch('/variants/{variant}/restore', [AdminVariantController::class, 'restore'])->name('variants.restore');
         Route::resource('variants', AdminVariantController::class)
-            ->except(['show', 'destroy']);
+            ->except(['show']);
     });

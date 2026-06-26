@@ -19,7 +19,7 @@ class UploadContentTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_upload_content_stores_canonical_webp_then_scheduled_command_processes_variants(): void
+    public function test_upload_content_stores_source_webp_then_queue_processes_variants(): void
     {
         $this->fakeImageDisks();
         $this->seed(VariantSeeder::class);
@@ -46,16 +46,15 @@ class UploadContentTest extends TestCase
         Storage::disk('image_sources')->assertMissing(AssetStoragePath::privateSource($asset->id));
         Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporarySource($asset->id));
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd'));
 
-        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+        $this->drainQueue();
 
         $asset->refresh();
 
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertDatabaseCount('media_asset_variants', 9);
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     public function test_upload_content_rejects_invalid_token_without_failing_asset(): void
@@ -214,11 +213,9 @@ class UploadContentTest extends TestCase
         $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
         $this->assertSame('image/webp', $asset->detected_media_type);
 
-        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+        $this->drainQueue();
 
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'png'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     public function test_upload_content_applies_exif_orientation(): void
@@ -240,11 +237,10 @@ class UploadContentTest extends TestCase
         $this->assertSame(20, $asset->source_width);
         $this->assertSame(40, $asset->source_height);
 
-        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+        $this->drainQueue();
 
         $variant = $asset->variants()
             ->where('variant_name', 'pd')
-            ->where('format', 'webp')
             ->firstOrFail();
 
         $this->assertSame(20, $variant->width);
@@ -265,15 +261,14 @@ class UploadContentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', 'uploaded');
 
-        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(1);
+        $this->drainQueue();
 
         $asset = MediaAsset::query()->firstOrFail();
 
         $this->assertSame(MediaAssetStatus::Failed, $asset->status);
         $this->assertSame('processing_failed', $asset->failure_code);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd'));
     }
 
     /**
@@ -365,9 +360,17 @@ class UploadContentTest extends TestCase
 
     private function fakeImageDisks(): void
     {
+        config(['queue.default' => 'database']);
+
         Storage::fake('image_sources');
         Storage::fake('image_temp');
         Storage::fake('image_public');
+    }
+
+    private function drainQueue(): void
+    {
+        $this->artisan('queue:work --stop-when-empty --max-jobs=5 --max-time=25')
+            ->assertExitCode(0);
     }
 
     private function jpegBytes(int $width = 800, int $height = 600): string
@@ -451,8 +454,6 @@ class UploadContentTest extends TestCase
             'crop_position' => 'center',
             'allow_upscale' => false,
             'webp_quality' => 82,
-            'jpeg_quality' => 85,
-            'png_compression' => 6,
             'preserve_transparency' => true,
         ];
     }
