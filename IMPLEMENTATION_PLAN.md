@@ -26,6 +26,8 @@ Completed:
   missing generated-asset 404 behavior.
 - Simple server-rendered admin UI with env-backed login, asset browsing,
   manual upload, soft delete, and DB-backed variant management.
+- Service-specific `.env.example` cleaned up to retain only required app,
+  database, runtime, image-service, service API, and admin settings.
 
 Verified:
 
@@ -42,10 +44,14 @@ In progress:
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   remaining work is hardening intentionally kept out of the first simple UI
   pass.
+- Phase 8 operations. Environment example cleanup is complete; remaining
+  operational work is cleanup commands, deployment smoke checks, and Plesk
+  runtime verification.
 
 Next implementation target:
 
-- Continue to cleanup commands and ingestion hardening.
+- Implement cleanup commands for expired upload intents and abandoned pending
+  uploads, then harden ingestion fixtures.
 
 ## 1. Scope and Source of Truth
 
@@ -662,8 +668,14 @@ Exit criteria:
 
 ### Phase 8 — Operations and limited rollout
 
+Status: in progress. Service-specific environment documentation is cleaned up.
+Next operational implementation is scheduled cleanup for expired upload intents,
+abandoned pending uploads, temporary files, and related readiness/deployment
+checks.
+
 Deliver:
 
+- service-specific environment example — done
 - expired-intent and temporary-file cleanup schedule
 - upload, validation, processing, and delivery metrics
 - disk capacity alert threshold
