@@ -57,8 +57,8 @@ In progress:
 
 Next implementation targets:
 
-1. Make post-upload variant generation automatic through a queued job with a
-   scheduler-driven Plesk fallback.
+1. Make post-upload variant generation automatic through a queued job drained
+   by Laravel's scheduler on Plesk.
 2. Remove remaining JPG/PNG output-format fields and UI references from variant
    definitions, snapshots, processing, tests, docs, and seed data.
 3. Add admin retire/delete controls for variant definitions.
@@ -77,9 +77,8 @@ Where the two available specifications differ, v1 uses these decisions:
   variant processing is automatically dispatched after the response
 - Imagick preferred, GD fallback
 - WebP-only output in v1; no JPG/PNG fallback variants
-- named variants generated after upload by a queued processor; the Laravel
-  scheduler drains queued work on Plesk and also runs a reconciliation command
-  for stuck `uploaded` assets
+- named variants generated after upload by a queued processor; Laravel's
+  scheduler drains queued work on Plesk
 - database-backed variant definitions
 - a simple server-rendered administration UI
 - soft deletion without permanent purge
@@ -90,9 +89,7 @@ post-v1 direction. In particular, AVIF, permanent purge, full reconciliation,
 and bulk migration are not v1 launch requirements. Deferred processing is now a
 v1 requirement. It should be implemented through Laravel jobs plus scheduled
 queue draining rather than a long-running worker, because shared Plesk hosting
-may not support persistent queue workers. The existing
-`image-service:process-assets` command remains as a safety net and manual
-recovery command, not the primary happy path.
+may not support persistent queue workers.
 
 ## 2. Delivery Boundaries
 
@@ -340,10 +337,9 @@ published. Variant processing is deferred but automatic. The normal path is:
 upload dispatches a job, the scheduler drains queued jobs on Plesk, the job
 claims the uploaded asset, marks it `processing`, reads the canonical WebP,
 generates all snapshot variants as WebP, records variant metadata, and marks the
-asset `ready`. A scheduled reconciliation command must also claim older
-`uploaded` assets so work is not lost if dispatch fails or Plesk skips a queue
-drain. If processing fails, it marks the asset `failed` with a stable failure
-code and cleans partial variant outputs without deleting the canonical WebP.
+asset `ready`. If processing fails, it marks the asset `failed` with a stable
+failure code and cleans partial variant outputs without deleting the canonical
+WebP.
 
 Duplicate uploads for already-uploaded, processing, or ready assets return a
 conflict response.
@@ -656,8 +652,6 @@ Deliver:
   status — done
 - automatic post-upload variant job dispatch — pending
 - scheduler-driven queued job drain for Plesk — pending
-- scheduled reconciliation command that claims uploaded assets — done, keep as
-  fallback/recovery
 - all named variants as WebP only — done
 - remove JPG/PNG fallback generation from default path — done
 - remove JPG/PNG fields and references from variant model, migrations, admin UI,
@@ -845,7 +839,6 @@ Exit criteria:
 - WebP-only output
 - no JPG/PNG fallback output by default
 - automatic queued processor moves uploaded assets to ready
-- scheduled recovery processor moves stuck uploaded assets to ready
 - orientation metadata
 - small source without upscaling
 - ready asset status and soft deletion
