@@ -45,8 +45,8 @@ Verified:
 In progress:
 
 - Phase 3 ingestion and image processing. Upload now publishes a stripped,
-  oriented source WebP immediately and automatically dispatches WebP variant
-  generation through Laravel's scheduled queue drain.
+  oriented source WebP immediately and starts WebP variant generation in a
+  terminating callback after the response is sent.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   retry/restore actions, source/variant previews, and variant retire/delete
   actions are implemented. Remaining work is one-click copy helpers and audit
@@ -75,8 +75,8 @@ Where the two available specifications differ, v1 uses these decisions:
   variant processing is automatically dispatched after the response
 - Imagick preferred, GD fallback
 - WebP-only output in v1; no JPG/PNG fallback variants
-- named variants generated after upload by a queued processor; Laravel's
-  scheduler drains queued work on Plesk
+- named variants generated after upload in a terminating callback after the
+  response is sent
 - database-backed variant definitions
 - a simple server-rendered administration UI
 - soft deletion without permanent purge
@@ -85,9 +85,9 @@ Where the two available specifications differ, v1 uses these decisions:
 The broader requirements in `CUSTOM_IMAGE_STORAGE_SERVICE_SPEC.md` remain the
 post-v1 direction. In particular, AVIF, permanent purge, full reconciliation,
 and bulk migration are not v1 launch requirements. Deferred processing is now a
-v1 requirement. It should be implemented through Laravel jobs plus scheduled
-queue draining rather than a long-running worker, because shared Plesk hosting
-may not support persistent queue workers.
+v1 requirement. It is implemented through Laravel terminating callbacks so the
+client receives the upload response before variant generation continues. This
+avoids requiring SSH, cron, or persistent queue workers for normal processing.
 
 ## 2. Delivery Boundaries
 
@@ -331,13 +331,12 @@ one file body. The route:
 11. returns the asset reference, source URL, and processing status
 
 Raw upload bytes are temporary only and are deleted after source WebP is
-published. Variant processing is deferred but automatic. The normal path is:
-upload dispatches a job, the scheduler drains queued jobs on Plesk, the job
-claims the uploaded asset, marks it `processing`, reads the source WebP,
-generates all snapshot variants as WebP, records variant metadata, and marks the
-asset `ready`. If processing fails, it marks the asset `failed` with a stable
-failure code and cleans partial variant outputs without deleting the source
-WebP.
+published. Variant processing is deferred but automatic. After the response is
+sent, a terminating callback claims the uploaded asset, marks it `processing`,
+reads the source WebP, generates all snapshot variants as WebP, records variant
+metadata, and marks the asset `ready`. If processing fails, it marks the asset
+`failed` with a stable failure code and cleans partial variant outputs without
+deleting the source WebP.
 
 Duplicate uploads for already-uploaded, processing, or ready assets return a
 conflict response.
@@ -635,8 +634,8 @@ Exit criteria:
 
 Status: code-side complete for v1. The upload request streams and validates the raw image,
 publishes a stripped and oriented source WebP, records source metadata, deletes
-temporary raw bytes, returns with `uploaded` status, and dispatches queued
-variant generation automatically.
+temporary raw bytes, returns with `uploaded` status, and starts variant
+generation automatically after the response is sent.
 
 Deliver:
 
@@ -648,8 +647,7 @@ Deliver:
   response — done
 - immediate upload response with `uploaded` or equivalent processing-pending
   status — done
-- automatic post-upload variant job dispatch — done
-- scheduler-driven queued job drain for Plesk — done
+- automatic post-response variant processing — done
 - all named variants as WebP only — done
 - remove JPG/PNG fallback generation from default path — done
 - remove JPG/PNG fields and references from variant model, migrations, admin UI,
@@ -665,7 +663,7 @@ Exit criteria:
 - corrupt, spoofed, oversized, and animated inputs are rejected — done
 - upload request returns without blocking on variant generation
 - upload response includes a source WebP URL usable immediately
-- uploaded assets move to ready automatically after queued/scheduled processing
+- uploaded assets move to ready automatically after post-response processing
   runs
 - no public output is visible after partial processing failure
 - transparent fixtures produce valid WebP output
@@ -836,7 +834,7 @@ Exit criteria:
 - all nine variants
 - WebP-only output
 - no JPG/PNG fallback output by default
-- automatic queued processor moves uploaded assets to ready
+- automatic post-response processor moves uploaded assets to ready
 - orientation metadata
 - small source without upscaling
 - ready asset status and soft deletion
@@ -920,7 +918,7 @@ V1 is complete when:
 
 - authorized consumers can upload images
 - upload requests return after validated source storage
-- automatic queued/scheduled processing publishes all required WebP variants
+- automatic post-response processing publishes all required WebP variants
 - public files are immutable, cacheable, and statically served
 - domain records persist only validated `img:` references for new uploads
 - legacy references continue to render

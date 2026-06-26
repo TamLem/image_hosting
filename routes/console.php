@@ -9,4 +9,3 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('image-service:cleanup-uploads')->everyTenMinutes();
-Schedule::command('queue:work --stop-when-empty --max-jobs=5 --max-time=25')->everyMinute()->withoutOverlapping();

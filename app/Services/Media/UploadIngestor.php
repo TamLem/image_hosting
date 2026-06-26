@@ -3,7 +3,6 @@
 namespace App\Services\Media;
 
 use App\Enums\MediaAssetStatus;
-use App\Jobs\ProcessMediaAssetVariants;
 use App\Models\MediaAsset;
 use App\Models\MediaUploadIntent;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +15,7 @@ final readonly class UploadIngestor
         private ImageProcessor $processor,
         private UploadAuthorization $authorization,
         private AssetRepresentation $assets,
+        private AssetVariantProcessor $variants,
     ) {}
 
     /**
@@ -91,7 +91,7 @@ final readonly class UploadIngestor
             });
 
             $asset->transitionTo(MediaAssetStatus::Uploaded);
-            ProcessMediaAssetVariants::dispatch($asset->id)->afterCommit();
+            $this->processVariantsAfterResponse($asset->id);
 
             return $this->assets->toArray($asset);
         } catch (ImageProcessingException $exception) {
@@ -111,6 +111,23 @@ final readonly class UploadIngestor
             Storage::disk(config('image_service.storage.temporary_disk'))
                 ->deleteDirectory(AssetStoragePath::temporaryDirectory($asset->id));
         }
+    }
+
+    private function processVariantsAfterResponse(string $assetId): void
+    {
+        app()->terminating(function () use ($assetId): void {
+            $asset = MediaAsset::query()->find($assetId);
+
+            if (! $asset instanceof MediaAsset) {
+                return;
+            }
+
+            try {
+                $this->variants->process($asset);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     /**

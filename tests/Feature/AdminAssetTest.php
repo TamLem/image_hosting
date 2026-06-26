@@ -211,8 +211,6 @@ class AdminAssetTest extends TestCase
 
     public function test_admin_can_create_intent_and_upload_with_direct_raw_put(): void
     {
-        $this->useDatabaseQueue();
-
         Storage::fake('image_sources');
         Storage::fake('image_temp');
         Storage::fake('image_public');
@@ -247,15 +245,10 @@ class AdminAssetTest extends TestCase
 
         $asset = MediaAsset::query()->firstOrFail();
 
-        $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertSame('user-1', $asset->owner_user_id);
-        $this->assertDatabaseCount('media_asset_variants', 0);
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
-
-        $this->artisan('queue:work --stop-when-empty --max-jobs=5 --max-time=25')->assertExitCode(0);
-
-        $this->assertSame(MediaAssetStatus::Ready, $asset->refresh()->status);
         $this->assertDatabaseCount('media_asset_variants', 9);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
     }
 
     private function jpegBytes(): string
@@ -271,11 +264,6 @@ class AdminAssetTest extends TestCase
         imagedestroy($image);
 
         return $bytes;
-    }
-
-    private function useDatabaseQueue(): void
-    {
-        config(['queue.default' => 'database']);
     }
 
     /**

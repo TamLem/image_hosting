@@ -64,15 +64,9 @@ php artisan image-service:check
 
 ## Operations
 
-Uploaded assets enqueue WebP variant generation automatically after the source
-WebP is stored. On Plesk, Laravel's scheduler drains queued work every minute:
-
-```bash
-php artisan queue:work --stop-when-empty --max-jobs=5 --max-time=25
-```
-
-The scheduled queue worker claims queued processing jobs, generates WebP-only
-named variants from the source WebP, and marks each asset `ready`.
+Uploaded assets store the source WebP and return the upload response
+immediately. Laravel then generates WebP-only named variants in a terminating
+callback after the response is sent, and marks each asset `ready`.
 
 Expired or abandoned uploads are cleaned up by:
 
@@ -91,6 +85,9 @@ Configure one Plesk scheduled task to run Laravel's scheduler every minute:
 ```bash
 php artisan schedule:run
 ```
+
+The scheduler is only needed for cleanup tasks. Normal variant generation does
+not depend on cron, SSH, or queue workers.
 
 If Laravel Toolkit's Scheduled Tasks tab cannot run the scheduler directly, use
 the wrapper script:
