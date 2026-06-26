@@ -48,15 +48,17 @@ In progress:
   oversized, animated, transparent, EXIF-oriented, streamed temporary upload,
   and partial-publication failure cases.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
-  remaining work is retry/restore, one-click copy helpers, previews, and audit
-  logging intentionally kept out of the first simple UI pass.
+  retry/restore actions are implemented. Remaining work is one-click copy
+  helpers, previews, and audit logging intentionally kept out of the first
+  simple UI pass.
 - Phase 8 operations. Environment example cleanup is complete; remaining
   operational work is deployment smoke checks, Plesk runtime verification, and
   backup/restore runbooks.
 
 Next implementation target:
 
-- Add admin retry/restore actions or deployment smoke/runbook coverage.
+- Add deployment smoke/runbook coverage, or admin copy helpers/previews/audit
+  logging.
 
 ## 1. Scope and Source of Truth
 
@@ -648,8 +650,10 @@ Status: core v1 implementation mostly complete. Core session-protected Blade UI
 is implemented and verified with command-bootstrapped database-backed admin login, asset
 browsing/filtering in table and gallery modes, asset detail, manual upload
 through the shared ingestion pipeline, soft-delete, direct DB-backed variant
-create/edit/enable/disable forms, and API client management. Remaining work is
-hardening intentionally kept out of the first simple UI pass.
+create/edit/enable/disable forms, API client management, retry processing for
+failed assets with stored sources, and restore for deleted assets with generated
+variants. Remaining work is hardening intentionally kept out of the first simple
+UI pass.
 
 Deliver:
 
@@ -667,8 +671,7 @@ Deliver:
 - admin upload using the shared ingestion pipeline — done
 - reference and URL copying — visible values are done; one-click clipboard
   helpers are deferred
-- retry, soft-delete, and restore actions — soft-delete done; retry and restore
-  deferred
+- retry, soft-delete, and restore actions — done
 - variant create, edit, reorder, enable, disable, and preview flows — create,
   edit, reorder-by-display-order, enable, and disable done; previews deferred
 - audit records for privileged actions — deferred

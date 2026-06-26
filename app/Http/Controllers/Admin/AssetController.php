@@ -6,6 +6,7 @@ use App\Enums\MediaAssetStatus;
 use App\Http\Controllers\Controller;
 use App\Models\MediaAsset;
 use App\Services\Media\AssetRepresentation;
+use App\Services\Media\AssetReprocessor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class AssetController extends Controller
 {
-    public function __construct(private readonly AssetRepresentation $assets) {}
+    public function __construct(
+        private readonly AssetRepresentation $assets,
+        private readonly AssetReprocessor $reprocessor,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -67,5 +71,31 @@ final class AssetController extends Controller
         return redirect()
             ->route('admin.assets.show', $asset)
             ->with('status', 'Asset marked deleted.');
+    }
+
+    public function restore(MediaAsset $asset): RedirectResponse
+    {
+        if ($asset->status !== MediaAssetStatus::Deleted) {
+            abort(Response::HTTP_CONFLICT, 'Only deleted assets can be restored.');
+        }
+
+        if (! $asset->variants()->exists()) {
+            abort(Response::HTTP_CONFLICT, 'Asset has no generated variants to restore.');
+        }
+
+        $asset->transitionTo(MediaAssetStatus::Ready);
+
+        return redirect()
+            ->route('admin.assets.show', $asset)
+            ->with('status', 'Asset restored.');
+    }
+
+    public function retry(MediaAsset $asset): RedirectResponse
+    {
+        $this->reprocessor->retry($asset);
+
+        return redirect()
+            ->route('admin.assets.show', $asset)
+            ->with('status', 'Asset reprocessed.');
     }
 }

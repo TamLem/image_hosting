@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\MediaAssetStatus;
 use App\Models\MediaAsset;
 use App\Models\MediaAssetVariant;
+use App\Services\Media\AssetStoragePath;
 use Database\Seeders\VariantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -102,6 +103,93 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Deleted, $asset->refresh()->status);
     }
 
+    public function test_admin_can_restore_deleted_asset_with_generated_variants(): void
+    {
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [['name' => 'thumb']],
+            'status' => MediaAssetStatus::Deleted,
+            'deleted_at' => now(),
+            'ready_at' => now()->subMinute(),
+        ]);
+
+        MediaAssetVariant::query()->create([
+            'asset_id' => $asset->id,
+            'variant_name' => 'thumb',
+            'format' => 'webp',
+            'width' => 100,
+            'height' => 80,
+            'bytes' => 90,
+            'checksum' => str_repeat('b', 64),
+            'storage_path' => $asset->id.'/thumb.webp',
+            'public_url_path' => '/storage/images/assets/'.$asset->id.'/thumb.webp',
+        ]);
+
+        $this->actingAsAdmin()
+            ->post('/admin/assets/'.$asset->id.'/restore')
+            ->assertRedirect('/admin/assets/'.$asset->id);
+
+        $asset->refresh();
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertNull($asset->deleted_at);
+    }
+
+    public function test_admin_can_retry_failed_asset_with_stored_source(): void
+    {
+        Storage::fake('image_sources');
+        Storage::fake('image_temp');
+        Storage::fake('image_public');
+
+        $bytes = $this->jpegBytes();
+
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [$this->variantSnapshot('pd')],
+            'status' => MediaAssetStatus::Failed,
+            'detected_media_type' => 'image/jpeg',
+            'source_width' => 800,
+            'source_height' => 600,
+            'source_bytes' => strlen($bytes),
+            'source_checksum' => hash('sha256', $bytes),
+            'source_storage_path' => AssetStoragePath::privateSource('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
+            'failure_code' => 'processing_failed',
+            'failure_detail' => 'Previous processing failed.',
+        ]);
+
+        Storage::disk('image_sources')->put($asset->source_storage_path, $bytes);
+
+        $this->actingAsAdmin()
+            ->post('/admin/assets/'.$asset->id.'/retry')
+            ->assertRedirect('/admin/assets/'.$asset->id);
+
+        $asset->refresh();
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertNull($asset->failure_code);
+        $this->assertNull($asset->failure_detail);
+        $this->assertDatabaseCount('media_asset_variants', 2);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+    }
+
+    public function test_admin_retry_rejects_failed_asset_without_stored_source(): void
+    {
+        $asset = MediaAsset::query()->create([
+            'owner_user_id' => 'user-1',
+            'variant_snapshot' => [$this->variantSnapshot('pd')],
+            'status' => MediaAssetStatus::Failed,
+            'failure_code' => 'decode_failed',
+            'failure_detail' => 'Bad image.',
+        ]);
+
+        $this->actingAsAdmin()
+            ->post('/admin/assets/'.$asset->id.'/retry')
+            ->assertStatus(409);
+
+        $this->assertSame(MediaAssetStatus::Failed, $asset->refresh()->status);
+    }
+
     public function test_admin_can_upload_and_process_asset(): void
     {
         Storage::fake('image_sources');
@@ -121,5 +209,39 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertSame('user-1', $asset->owner_user_id);
         $this->assertDatabaseCount('media_asset_variants', 18);
+    }
+
+    private function jpegBytes(): string
+    {
+        $image = imagecreatetruecolor(800, 600);
+        $background = imagecolorallocate($image, 220, 40, 40);
+        imagefill($image, 0, 0, $background);
+
+        ob_start();
+        imagejpeg($image, null, 90);
+        $bytes = (string) ob_get_clean();
+
+        imagedestroy($image);
+
+        return $bytes;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function variantSnapshot(string $name): array
+    {
+        return [
+            'name' => $name,
+            'width' => 400,
+            'height' => 400,
+            'fit' => 'cover',
+            'crop_position' => 'center',
+            'allow_upscale' => false,
+            'webp_quality' => 82,
+            'jpeg_quality' => 85,
+            'png_compression' => 6,
+            'preserve_transparency' => true,
+        ];
     }
 }

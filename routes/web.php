@@ -25,6 +25,8 @@ Route::middleware(EnsureAdminAuthenticated::class)
         Route::get('/', AdminDashboardController::class)->name('dashboard');
         Route::get('/assets', [AdminAssetController::class, 'index'])->name('assets.index');
         Route::get('/assets/{asset}', [AdminAssetController::class, 'show'])->name('assets.show');
+        Route::post('/assets/{asset}/retry', [AdminAssetController::class, 'retry'])->name('assets.retry');
+        Route::post('/assets/{asset}/restore', [AdminAssetController::class, 'restore'])->name('assets.restore');
         Route::delete('/assets/{asset}', [AdminAssetController::class, 'destroy'])->name('assets.destroy');
         Route::get('/uploads/create', [AdminUploadController::class, 'create'])->name('uploads.create');
         Route::post('/uploads', [AdminUploadController::class, 'store'])->name('uploads.store');
