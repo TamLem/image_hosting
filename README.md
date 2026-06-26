@@ -47,3 +47,24 @@ Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
 to `public/`, configure production environment variables in the Toolkit, and
 run the standard optimized Composer install, migrations, storage link, and
 Laravel cache commands from its deployment script.
+
+Generated public variants are written to `storage/app/public/images/assets` and
+served through Laravel's public storage symlink as:
+
+```text
+/storage/images/assets/{asset}/{variant}.{webp|jpg|png}
+```
+
+For the default Apache/Plesk setup:
+
+1. keep the document root pointed at `public/`
+2. run `php artisan storage:link`
+3. set `IMAGE_PUBLIC_URL="${APP_URL}/storage/images/assets"` unless the domain
+   has a custom static alias
+4. keep `AllowOverride` enabled so `public/.htaccess` applies immutable cache
+   and `nosniff` headers to generated assets
+5. run `php artisan image-service:check` after deployment
+
+If Plesk is configured with a custom static alias such as `/assets`, point it to
+`storage/app/public/images/assets` and set `IMAGE_PUBLIC_URL` to that public
+base URL.

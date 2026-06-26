@@ -34,10 +34,13 @@ In progress:
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
   implemented; remaining hardening is streamed temporary upload and broader
   corrupt/spoofed/animated fixture coverage.
+- Phase 4 asset API and delivery. Core API is implemented; Plesk/static
+  delivery configuration is now defined, with remaining work around executable
+  static-delivery smoke testing.
 
 Next implementation target:
 
-- Phase 4 asset API and delivery metadata. Core status and soft-delete API are now implemented; static delivery hardening remains.
+- Finish Phase 4 static-delivery smoke testing, then move to Phase 5 admin UI.
 
 ## 1. Scope and Source of Truth
 
@@ -294,14 +297,17 @@ Retrying an upload after a transient failed attempt requires a new intent.
 
 ### Public delivery
 
-Preferred immutable path:
+Default immutable path:
 
 ```text
-/assets/{asset}/{variant}.{extension}
+/storage/images/assets/{asset}/{variant}.{extension}
 ```
 
 Plesk should serve these generated files directly. Laravel must not perform a
 database lookup for ordinary ready-image delivery.
+
+If Plesk is configured with a custom alias, `/assets/{asset}/{variant}.{extension}`
+is acceptable, but `IMAGE_PUBLIC_URL` must match the deployed public base URL.
 
 Required headers:
 
@@ -559,15 +565,15 @@ Exit criteria:
 
 ### Phase 4 — Asset API and delivery
 
-Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, and public delivery URL builder in API responses. Static server headers, placeholder/not-found policy, and direct request verification remain.
+Status: in progress. Implemented the service-authenticated asset status endpoint, soft-delete endpoint, public delivery URL builder in API responses, Apache/Plesk header rules, and deployment check for the public storage symlink. Direct static-delivery smoke testing and placeholder/not-found policy remain.
 
 Deliver:
 
 - asset status endpoint — done
 - soft-delete endpoint — done
 - public URL builder — done for API metadata
-- Plesk/static delivery configuration
-- immutable cache and MIME-sniffing headers
+- Plesk/static delivery configuration — done for default Laravel/Plesk symlink setup
+- immutable cache and MIME-sniffing headers — done in `public/.htaccess`
 - placeholder/not-found policy
 
 Exit criteria:

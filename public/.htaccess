@@ -23,3 +23,18 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+<IfModule mod_mime.c>
+    AddType image/webp .webp
+    AddType image/jpeg .jpg .jpeg
+    AddType image/png .png
+</IfModule>
+
+<IfModule mod_setenvif.c>
+    SetEnvIfNoCase Request_URI "^/storage/images/assets/.+\.(webp|jpe?g|png)$" image_asset=1
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable" env=image_asset
+    Header set X-Content-Type-Options "nosniff" env=image_asset
+</IfModule>
