@@ -45,9 +45,8 @@ In progress:
 
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
   implemented and broader validation fixtures now cover corrupt, spoofed,
-  oversized, animated, transparent, and partial-publication failure cases.
-  Streamed temporary upload handling is implemented. Remaining hardening is
-  EXIF orientation fixture coverage.
+  oversized, animated, transparent, EXIF-oriented, streamed temporary upload,
+  and partial-publication failure cases.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   remaining work is retry/restore, one-click copy helpers, previews, and audit
   logging intentionally kept out of the first simple UI pass.
@@ -57,7 +56,7 @@ In progress:
 
 Next implementation target:
 
-- Cover EXIF orientation with a committed fixture.
+- Add admin retry/restore actions or deployment smoke/runbook coverage.
 
 ## 1. Scope and Source of Truth
 
@@ -589,21 +588,20 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
-Status: in progress. Synchronous ingestion is implemented and the upload body is
+Status: code-side complete for v1. Synchronous ingestion is implemented and the upload body is
 streamed to temporary storage before validation and processing. Coverage includes
 successful JPEG/PNG/WebP validation paths, corrupt JPEG headers, declared
 media-type spoofing, oversized bytes/dimensions/pixel counts, animated WebP
 rejection, transparent PNG fallback generation, streamed temporary-source cleanup,
-and cleanup after partial public publication failure. Remaining work is a real
-EXIF-orientation fixture.
+EXIF-orientation correction, and cleanup after partial public publication
+failure.
 
 Deliver:
 
 - streamed temporary upload — done
 - file and resource-limit validation — done for byte, dimension, and pixel
   limits
-- orientation correction and metadata removal — implemented; EXIF fixture still
-  needed
+- orientation correction and metadata removal — done with EXIF fixture coverage
 - all named variants — done
 - WebP and correct fallback generation — done for JPEG and transparent PNG
 - checksum and metadata recording — done

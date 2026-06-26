@@ -210,6 +210,35 @@ class UploadContentTest extends TestCase
         Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }
 
+    public function test_upload_content_applies_exif_orientation(): void
+    {
+        $this->fakeImageDisks();
+        $this->seed(VariantSeeder::class);
+
+        $bytes = $this->exifOrientationJpegBytes();
+        $intent = $this->createIntent($bytes);
+
+        $this->upload($intent, $bytes, $intent['token'])
+            ->assertOk()
+            ->assertJsonPath('status', 'ready');
+
+        $asset = MediaAsset::query()->firstOrFail();
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertSame('image/jpeg', $asset->detected_media_type);
+        $this->assertSame(20, $asset->source_width);
+        $this->assertSame(40, $asset->source_height);
+        $this->assertSame(hash('sha256', $bytes), $asset->source_checksum);
+
+        $variant = $asset->variants()
+            ->where('variant_name', 'pd')
+            ->where('format', 'webp')
+            ->firstOrFail();
+
+        $this->assertSame(20, $variant->width);
+        $this->assertSame(40, $variant->height);
+    }
+
     public function test_upload_content_removes_partial_public_outputs_after_processing_failure(): void
     {
         $this->fakeImageDisks();
@@ -377,6 +406,18 @@ class UploadContentTest extends TestCase
         $bytes = $animation->getImagesBlob();
         $animation->clear();
         $animation->destroy();
+
+        return $bytes;
+    }
+
+    private function exifOrientationJpegBytes(): string
+    {
+        $bytes = base64_decode(
+            (string) file_get_contents(base_path('tests/Fixtures/exif-orientation-6.jpg.base64')),
+            true,
+        );
+
+        $this->assertIsString($bytes);
 
         return $bytes;
     }
