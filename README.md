@@ -101,6 +101,21 @@ php artisan image-service:api-client:create --name="Consumer Production" --clien
 
 Admin login no longer uses environment-loaded username/password credentials.
 
+Recommended PHP/Plesk upload limits:
+
+```ini
+upload_max_filesize = 10M
+post_max_size = 12M
+memory_limit = 256M
+max_execution_time = 60
+max_input_time = 60
+```
+
+Admin and consumer uploads use the same browser-direct raw `PUT` upload path.
+That avoids Laravel multipart file handling for admin uploads, but the web
+server, PHP/FastCGI, and hosting provider request-body limits still need to be
+high enough for the configured `IMAGE_MAX_UPLOAD_KIB` value.
+
 Generated public variants are written to `storage/app/public/images/assets` and
 served through Laravel's public storage symlink as:
 

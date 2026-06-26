@@ -421,15 +421,18 @@ may remain in public caches.
 
 ### Admin upload
 
-Provide a multipart form with:
+Provide a browser-direct upload workflow matching the consumer upload path:
 
 - file
 - owner user ID
-- all enabled variants
+- all enabled variants selected by the service snapshot
+- admin-created upload intent
+- raw `PUT` from the browser to `/api/media/uploads/{asset}/content`
 
-Admin uploads use the same validation and processing services as API uploads.
-They must not create a second ingestion path. Show generated previews and
-actionable validation or processing errors.
+Admin uploads use the same upload-token validation, streaming, validation, and
+processing path as consumer API uploads. They must not depend on Laravel
+multipart file handling or create a second ingestion path. Show generated
+previews and actionable validation or processing errors.
 
 ### Variant management
 
@@ -649,11 +652,11 @@ Exit criteria:
 Status: core v1 implementation mostly complete. Core session-protected Blade UI
 is implemented and verified with command-bootstrapped database-backed admin login, asset
 browsing/filtering in table and gallery modes, asset detail, manual upload
-through the shared ingestion pipeline, soft-delete, direct DB-backed variant
-create/edit/enable/disable forms, API client management, retry processing for
-failed assets with stored sources, and restore for deleted assets with generated
-variants. Remaining work is hardening intentionally kept out of the first simple
-UI pass.
+through the same browser-direct raw upload path as consumer uploads,
+soft-delete, direct DB-backed variant create/edit/enable/disable forms, API
+client management, retry processing for failed assets with stored sources, and
+restore for deleted assets with generated variants. Remaining work is hardening
+intentionally kept out of the first simple UI pass.
 
 Deliver:
 
@@ -668,7 +671,8 @@ Deliver:
 - asset gallery view — done
 - asset detail — done for source metadata, generated variants, URLs, failure
   details, and variant snapshot
-- admin upload using the shared ingestion pipeline — done
+- admin upload using browser-direct raw `PUT` and the shared ingestion pipeline
+  — done
 - reference and URL copying — visible values are done; one-click clipboard
   helpers are deferred
 - retry, soft-delete, and restore actions — done

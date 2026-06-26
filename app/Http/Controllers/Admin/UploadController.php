@@ -7,19 +7,18 @@ use App\Http\Controllers\Controller;
 use App\Models\MediaAsset;
 use App\Models\MediaUploadIntent;
 use App\Services\Media\UploadAuthorization;
-use App\Services\Media\UploadIngestor;
 use App\Services\Media\VariantRegistry;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 final class UploadController extends Controller
 {
     public function __construct(
         private readonly UploadAuthorization $authorization,
-        private readonly UploadIngestor $ingestor,
         private readonly VariantRegistry $variants,
     ) {}
 
@@ -30,15 +29,22 @@ final class UploadController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'owner_user_id' => ['required', 'string', 'max:100'],
-            'image' => [
+            'declared_filename' => ['required', 'string', 'max:255'],
+            'declared_media_type' => [
                 'required',
-                'file',
-                'mimetypes:image/jpeg,image/png,image/webp',
-                'max:'.config('image_service.limits.maximum_upload_kib'),
+                'string',
+                'max:100',
+                'in:image/jpeg,image/png,image/webp',
+            ],
+            'declared_bytes' => [
+                'required',
+                'integer',
+                'min:1',
+                'max:'.(config('image_service.limits.maximum_upload_kib') * 1024),
             ],
         ]);
 
@@ -50,15 +56,14 @@ final class UploadController extends Controller
             ]);
         }
 
-        $uploadedFile = $request->file('image');
         $token = $this->authorization->generateToken();
 
-        $asset = DB::transaction(function () use ($validated, $snapshot, $uploadedFile, $token): MediaAsset {
+        $asset = DB::transaction(function () use ($validated, $snapshot, $token): MediaAsset {
             $asset = MediaAsset::query()->create([
                 'owner_user_id' => $validated['owner_user_id'],
                 'variant_snapshot' => $snapshot,
                 'status' => MediaAssetStatus::Pending,
-                'original_filename' => $uploadedFile->getClientOriginalName(),
+                'original_filename' => $validated['declared_filename'],
             ]);
 
             MediaUploadIntent::query()->create([
@@ -68,31 +73,20 @@ final class UploadController extends Controller
                 'idempotency_key' => 'admin:'.$asset->id,
                 'variant_snapshot' => $snapshot,
                 'upload_token_hash' => $this->authorization->hashToken($token),
-                'declared_filename' => $uploadedFile->getClientOriginalName(),
-                'declared_media_type' => $uploadedFile->getMimeType(),
-                'declared_bytes' => $uploadedFile->getSize(),
+                'declared_filename' => $validated['declared_filename'],
+                'declared_media_type' => $validated['declared_media_type'],
+                'declared_bytes' => $validated['declared_bytes'],
                 'expires_at' => now()->addMinutes(config('image_service.upload_token_ttl_minutes')),
             ]);
 
             return $asset;
         });
 
-        $stream = fopen($uploadedFile->getRealPath(), 'rb');
-
-        if (! is_resource($stream)) {
-            throw ValidationException::withMessages([
-                'image' => 'The uploaded file could not be read.',
-            ]);
-        }
-
-        try {
-            $this->ingestor->ingestStream($asset, $stream, 'Bearer '.$token);
-        } finally {
-            fclose($stream);
-        }
-
-        return redirect()
-            ->route('admin.assets.show', $asset)
-            ->with('status', 'Asset uploaded and processed.');
+        return response()->json([
+            'assetId' => $asset->id,
+            'uploadUrl' => route('media.uploads.content', ['asset' => $asset->id]),
+            'uploadToken' => $token,
+            'showUrl' => route('admin.assets.show', $asset),
+        ], Response::HTTP_CREATED);
     }
 }

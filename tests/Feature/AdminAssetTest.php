@@ -8,7 +8,6 @@ use App\Models\MediaAssetVariant;
 use App\Services\Media\AssetStoragePath;
 use Database\Seeders\VariantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -197,19 +196,39 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Failed, $asset->refresh()->status);
     }
 
-    public function test_admin_can_upload_and_process_asset(): void
+    public function test_admin_can_create_intent_and_upload_with_direct_raw_put(): void
     {
         Storage::fake('image_sources');
         Storage::fake('image_temp');
         Storage::fake('image_public');
         $this->seed(VariantSeeder::class);
 
-        $this->actingAsAdmin()
-            ->post('/admin/uploads', [
+        $bytes = $this->jpegBytes();
+
+        $intent = $this->actingAsAdmin()
+            ->postJson('/admin/uploads', [
                 'owner_user_id' => 'user-1',
-                'image' => UploadedFile::fake()->image('sample.jpg', 800, 600),
+                'declared_filename' => 'sample.jpg',
+                'declared_media_type' => 'image/jpeg',
+                'declared_bytes' => strlen($bytes),
             ])
-            ->assertRedirect();
+            ->assertCreated()
+            ->assertJsonStructure(['assetId', 'uploadUrl', 'uploadToken', 'showUrl']);
+
+        $this
+            ->call(
+                'PUT',
+                '/api/media/uploads/'.$intent->json('assetId').'/content',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'image/jpeg',
+                    'HTTP_AUTHORIZATION' => 'Bearer '.$intent->json('uploadToken'),
+                ],
+                $bytes,
+            )
+            ->assertOk();
 
         $asset = MediaAsset::query()->firstOrFail();
 
