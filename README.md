@@ -110,7 +110,20 @@ Health endpoints:
 Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
 to `public/` and configure production environment variables in the Toolkit.
 
-Use the deployment script after updating the application files:
+After updating application files, run Composer from Laravel Toolkit if
+dependencies changed. Then run the app-level deployment command:
+
+```bash
+php artisan image-service:deploy --force
+```
+
+For a deliberate fresh database reset:
+
+```bash
+php artisan image-service:deploy --fresh --force
+```
+
+If shell scripts are available, this wrapper remains usable:
 
 ```bash
 bash scripts/deploy-plesk.sh
