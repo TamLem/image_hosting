@@ -19,8 +19,8 @@ Completed:
 - One-time upload token return with SHA-256 hash persistence.
 - Upload-token validation on content upload.
 - Deferred image ingestion and processing with canonical WebP publication during
-  upload, scheduled WebP-only variant generation, generated-variant metadata,
-  and failed-upload cleanup.
+  upload, automatic post-upload WebP-only variant generation,
+  generated-variant metadata, and failed-upload cleanup.
 - Asset read/delete API and default Plesk/static delivery configuration.
 - Local static delivery smoke check for generated-asset bytes, content type, and
   missing generated-asset 404 behavior.
@@ -44,8 +44,9 @@ Verified:
 In progress:
 
 - Phase 3 ingestion and image processing. Upload now publishes a stripped,
-  oriented canonical WebP immediately and scheduled processing generates
-  WebP-only variants to avoid shared-hosting execution-time limits.
+  oriented canonical WebP immediately. Next change is to make variant generation
+  automatically dispatched after upload while keeping heavy processing outside
+  the blocking upload response.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   retry/restore actions are implemented. Remaining work is one-click copy
   helpers, previews, and audit logging intentionally kept out of the first
@@ -54,9 +55,13 @@ In progress:
   operational work is deployment smoke checks, Plesk runtime verification, and
   backup/restore runbooks.
 
-Next implementation target:
+Next implementation targets:
 
-- Add admin retire/delete controls for variant definitions.
+1. Make post-upload variant generation automatic through a queued job with a
+   scheduler-driven Plesk fallback.
+2. Remove remaining JPG/PNG output-format fields and UI references from variant
+   definitions, snapshots, processing, tests, docs, and seed data.
+3. Add admin retire/delete controls for variant definitions.
 
 ## 1. Scope and Source of Truth
 
@@ -69,10 +74,12 @@ Where the two available specifications differ, v1 uses these decisions:
 - local filesystem storage on Plesk
 - browser-to-image-service uploads using short-lived authorization
 - upload returns after source validation and canonical WebP publication; named
-  variant processing is deferred
+  variant processing is automatically dispatched after the response
 - Imagick preferred, GD fallback
 - WebP-only output in v1; no JPG/PNG fallback variants
-- named variants generated after upload by a scheduled processor
+- named variants generated after upload by a queued processor; the Laravel
+  scheduler drains queued work on Plesk and also runs a reconciliation command
+  for stuck `uploaded` assets
 - database-backed variant definitions
 - a simple server-rendered administration UI
 - soft deletion without permanent purge
@@ -81,9 +88,11 @@ Where the two available specifications differ, v1 uses these decisions:
 The broader requirements in `CUSTOM_IMAGE_STORAGE_SERVICE_SPEC.md` remain the
 post-v1 direction. In particular, AVIF, permanent purge, full reconciliation,
 and bulk migration are not v1 launch requirements. Deferred processing is now a
-v1 requirement, implemented through scheduled Artisan commands rather than a
-long-running worker because shared Plesk hosting may not support persistent
-queue workers.
+v1 requirement. It should be implemented through Laravel jobs plus scheduled
+queue draining rather than a long-running worker, because shared Plesk hosting
+may not support persistent queue workers. The existing
+`image-service:process-assets` command remains as a safety net and manual
+recovery command, not the primary happy path.
 
 ## 2. Delivery Boundaries
 
@@ -206,7 +215,7 @@ Required columns:
 | `id` | ULID primary key; immutable and hard to enumerate |
 | `owner_user_id` | Indexed external user identifier supplied by the consumer service |
 | `variant_snapshot` | JSON snapshot of enabled variant definitions |
-| `status` | Pending, uploaded, processing, ready, failed, or deleted |
+| `status` | Pending, uploading, uploaded, processing, ready, failed, or deleted |
 | `original_filename` | Sanitized informational value |
 | `detected_media_type` | Canonical media type; WebP for accepted uploads |
 | `source_width` / `source_height` | Canonical oriented dimensions |
@@ -221,17 +230,18 @@ Required columns:
 
 ### `media_asset_variants`
 
-Use one row per asset, variant name, and format. Add a unique constraint on:
+Use one row per asset and variant name. Add a unique constraint on:
 
 ```text
-(asset_id, variant_name, format)
+(asset_id, variant_name)
 ```
 
 Store width, height, byte count, checksum, storage path, public URL path, and
-creation time.
+creation time. Output format is implicit WebP in v1.
 
-For v1, generated variant rows use `format = webp` only. Legacy JPG/PNG fallback
-rows are not created for new uploads.
+For v1, generated variant rows are WebP only. Legacy JPG/PNG fallback rows are
+not created for new uploads and should not be represented in the admin UI or
+variant definition model.
 
 ### `media_upload_intents`
 
@@ -265,8 +275,9 @@ Store one row per named variant:
 - enabled flag
 - retired/deleted flag or timestamp
 
-Validate dimensions and quality ranges in both the service layer and admin form
-requests. Variant names are restricted to safe lowercase slugs.
+Do not store JPEG quality, PNG compression, or output-format switches in v1.
+Validate dimensions and WebP quality ranges in both the service layer and admin
+form requests. Variant names are restricted to safe lowercase slugs.
 
 Edits apply only to future upload intents. Intent creation copies the applicable
 active definitions into `media_upload_intents.variant_snapshot`, and the asset
@@ -321,13 +332,17 @@ one file body. The route:
 7. writes canonical WebP to public asset storage
 8. records canonical metadata in a transaction
 9. marks the intent used and asset `uploaded`
-10. returns the asset reference, canonical URL, and processing status
+10. dispatches a variant-processing job after the upload transaction commits
+11. returns the asset reference, canonical URL, and processing status
 
 Raw upload bytes are temporary only and are deleted after canonical WebP is
-published. Variant processing is deferred. A scheduled command claims uploaded
-assets, marks them `processing`, reads the canonical WebP, generates all
-snapshot variants as WebP, records variant metadata, and marks the asset
-`ready`. If processing fails, it marks the asset `failed` with a stable failure
+published. Variant processing is deferred but automatic. The normal path is:
+upload dispatches a job, the scheduler drains queued jobs on Plesk, the job
+claims the uploaded asset, marks it `processing`, reads the canonical WebP,
+generates all snapshot variants as WebP, records variant metadata, and marks the
+asset `ready`. A scheduled reconciliation command must also claim older
+`uploaded` assets so work is not lost if dispatch fails or Plesk skips a queue
+drain. If processing fails, it marks the asset `failed` with a stable failure
 code and cleans partial variant outputs without deleting the canonical WebP.
 
 Duplicate uploads for already-uploaded, processing, or ready assets return a
@@ -420,9 +435,9 @@ Provide both:
 - a table view for operational metadata and filtering
 - a gallery view for thumbnail-first browsing and quick visual inspection
 
-The detail page shows source metadata, checksums, failure information, and every
-generated variant with its preview, dimensions, format, byte size, and public
-URL.
+The detail page shows source metadata, canonical WebP URL, checksums, failure
+information, and every generated WebP variant with its preview, dimensions,
+byte size, and public URL.
 
 Basic actions:
 
@@ -480,6 +495,15 @@ Seed the database with the existing ecommerce-compatible named variants:
 | `scoverm` | 396×192 | cover |
 | `scpt` | 125×125 | cover |
 | `slogo` | 88×88 | cover |
+
+The seed must be idempotent and WebP-only. It should update/create these
+business-compatible names with:
+
+- `webp_quality = 82` unless a specific variant needs a documented override
+- `allow_upscale = false`
+- `preserve_transparency = true`
+- deterministic `display_order`
+- no JPEG quality or PNG compression fields
 
 The database is the runtime source of truth. Cache enabled variants briefly and
 invalidate the cache after an admin edit. Do not silently fall back to
@@ -613,11 +637,12 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
-Status: code-side complete for v1. The upload request streams and validates the
-raw image, publishes a stripped and oriented canonical WebP, records canonical
-metadata, deletes temporary raw bytes, and returns with `uploaded` status.
-Variant generation is deferred to a scheduled processor command that creates
-WebP-only named variants and marks assets ready.
+Status: in progress. The upload request streams and validates the raw image,
+publishes a stripped and oriented canonical WebP, records canonical metadata,
+deletes temporary raw bytes, and returns with `uploaded` status. Variant
+generation currently exists as a scheduled/manual processor command; next step
+is to make generation automatically dispatched after upload while retaining the
+scheduled command as a recovery path.
 
 Deliver:
 
@@ -629,9 +654,14 @@ Deliver:
   response — done
 - immediate upload response with `uploaded` or equivalent processing-pending
   status — done
-- scheduled processor command that claims uploaded assets — done
+- automatic post-upload variant job dispatch — pending
+- scheduler-driven queued job drain for Plesk — pending
+- scheduled reconciliation command that claims uploaded assets — done, keep as
+  fallback/recovery
 - all named variants as WebP only — done
 - remove JPG/PNG fallback generation from default path — done
+- remove JPG/PNG fields and references from variant model, migrations, admin UI,
+  snapshots, processor, seed data, docs, and tests — pending
 - atomic publication of generated WebP outputs — cleanup of partial variant
   outputs is done; true publish-after-all-success move remains future hardening
 - stable failure codes and cleanup — done for validation failures and deferred
@@ -641,9 +671,10 @@ Exit criteria:
 
 - representative fixtures produce all required outputs
 - corrupt, spoofed, oversized, and animated inputs are rejected — done
-- upload request returns without generating variants
+- upload request returns without blocking on variant generation
 - upload response includes a canonical WebP URL usable immediately
-- uploaded assets move to ready after the scheduled processor runs
+- uploaded assets move to ready automatically after queued/scheduled processing
+  runs
 - no public output is visible after partial processing failure
 - transparent fixtures produce valid WebP output
 
@@ -795,7 +826,7 @@ Exit criteria:
 - state transitions
 - path generation
 - crop and resize calculations
-- output-format choice from transparency
+- WebP-only output assumptions and snapshot shape
 - variant definition validation and snapshot immutability
 
 ### Feature and integration
@@ -813,7 +844,8 @@ Exit criteria:
 - all nine variants
 - WebP-only output
 - no JPG/PNG fallback output by default
-- deferred processor command moves uploaded assets to ready
+- automatic queued processor moves uploaded assets to ready
+- scheduled recovery processor moves stuck uploaded assets to ready
 - orientation metadata
 - small source without upscaling
 - ready asset status and soft deletion
@@ -881,7 +913,7 @@ After v1 stability:
 
 - long-running queue workers for higher-throughput asynchronous processing
 - AVIF output
-- optional JPG/PNG fallback formats behind explicit configuration
+- optional non-WebP fallback formats behind explicit configuration
 - permanent purge and configurable retention workflow
 - full database-to-filesystem reconciliation
 - historical migration manifest and batch tooling
@@ -897,7 +929,7 @@ V1 is complete when:
 
 - authorized consumers can upload images
 - upload requests return after validated source storage
-- scheduled processing publishes all required WebP variants
+- automatic queued/scheduled processing publishes all required WebP variants
 - public files are immutable, cacheable, and statically served
 - domain records persist only validated `img:` references for new uploads
 - legacy references continue to render
