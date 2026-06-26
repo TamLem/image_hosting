@@ -14,6 +14,9 @@ Completed:
 - Seeded initial legacy-compatible variants.
 - Media asset, generated variant, and upload intent schema.
 - Asset reference and deterministic storage path helpers.
+- Service-authenticated upload intent creation.
+- Idempotent intent creation scoped by service client and idempotency key.
+- One-time upload token return with SHA-256 hash persistence.
 
 Verified:
 
@@ -22,9 +25,14 @@ Verified:
 - `composer validate --strict`
 - `php artisan image-service:check`
 
+In progress:
+
+- Phase 2 upload intent authorization. Intent creation is implemented; upload
+  content token validation/scope checks continue in Phase 3 ingestion.
+
 Next implementation target:
 
-- Phase 2 upload intent authorization.
+- Phase 3 ingestion and image processing.
 
 ## 1. Scope and Source of Truth
 

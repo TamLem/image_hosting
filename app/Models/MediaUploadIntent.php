@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'asset_id',
     'owner_store_id',
     'created_by_user_id',
+    'service_client_id',
+    'idempotency_key',
     'purpose',
     'variant_snapshot',
     'upload_token_hash',

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 #[Fillable([
@@ -73,6 +74,11 @@ class MediaAsset extends Model
     public function uploadIntents(): HasMany
     {
         return $this->hasMany(MediaUploadIntent::class, 'asset_id');
+    }
+
+    public function uploadIntent(): HasOne
+    {
+        return $this->hasOne(MediaUploadIntent::class, 'asset_id');
     }
 
     public function transitionTo(MediaAssetStatus $status): self

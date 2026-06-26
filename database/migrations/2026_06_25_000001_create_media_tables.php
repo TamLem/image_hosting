@@ -83,6 +83,8 @@ return new class extends Migration
             $table->foreignUlid('asset_id')->unique()->constrained('media_assets')->cascadeOnDelete();
             $table->string('owner_store_id');
             $table->string('created_by_user_id');
+            $table->string('service_client_id');
+            $table->string('idempotency_key', 160);
             $table->enum('purpose', ['product', 'variant', 'logo', 'banner']);
             $table->json('variant_snapshot');
             $table->char('upload_token_hash', 64)->unique();
@@ -94,6 +96,7 @@ return new class extends Migration
             $table->timestamp('created_at')->useCurrent();
 
             $table->index(['expires_at', 'used_at']);
+            $table->unique(['service_client_id', 'idempotency_key']);
         });
     }
 
