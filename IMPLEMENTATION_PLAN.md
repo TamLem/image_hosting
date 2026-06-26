@@ -29,8 +29,8 @@ Completed:
   management, and API client management.
 - Service-specific `.env.example` cleaned up to retain only required app,
   database, runtime, and image-service settings.
-- Seeded database admin bootstrap and removal of env-backed admin credential
-  loading.
+- Explicit database admin bootstrap command and removal of env-backed admin
+  credential loading.
 - Database-backed service API clients with hashed bearer secrets, create,
   rotate, enable, disable, revoke, last-used, and request-count tracking.
 
@@ -99,7 +99,7 @@ Owns:
 - asset status and health endpoints
 - soft deletion and abandoned-upload cleanup
 - admin authentication and authorization
-- admin user persistence, seed/bootstrap flow, password hashing, and session
+- admin user persistence, explicit bootstrap flow, password hashing, and session
   authentication
 - API client/user management for service credentials
 - asset browsing, inspection, upload, and lifecycle management
@@ -349,7 +349,7 @@ dialogs, but the UI must not require a client-side application framework.
 
 - use a dedicated `/admin` route group
 - require authenticated administrator accounts stored in the database
-- seed or bootstrap the first administrator during setup; do not depend on
+- bootstrap the first administrator during setup; do not depend on
   long-lived admin credentials loaded from environment variables
 - integrate with the deployment's identity provider when one exists
 - otherwise use Laravel session authentication with provisioned database users
@@ -647,7 +647,7 @@ Exit criteria:
 ### Phase 5 — Admin UI
 
 Status: core v1 implementation mostly complete. Core session-protected Blade UI
-is implemented and verified with seeded database-backed admin login, asset
+is implemented and verified with command-bootstrapped database-backed admin login, asset
 browsing/filtering in table and gallery modes, asset detail, manual upload
 through the shared ingestion pipeline, soft-delete, direct DB-backed variant
 create/edit/enable/disable forms, and API client management. Remaining work is
@@ -655,8 +655,8 @@ hardening intentionally kept out of the first simple UI pass.
 
 Deliver:
 
-- administrator authentication and route authorization — done with seeded
-  database-backed admin users and Laravel sessions
+- administrator authentication and route authorization — done with explicitly
+  bootstrapped database-backed admin users and Laravel sessions
 - remove env admin credential loading from normal runtime after DB admin users
   are implemented — done
 - API client/user management — done for create, rotate, enable, disable, revoke,
@@ -678,7 +678,7 @@ Deliver:
 Exit criteria:
 
 - unauthenticated and unauthorized users cannot access admin data or actions
-- initial administrator can be seeded or bootstrapped without committing secrets
+- initial administrator can be bootstrapped without committing secrets
 - admin login no longer depends on env username/password
 - administrators can create, rotate, disable, and revoke service API clients
 - an administrator can upload and inspect an asset end to end
@@ -779,7 +779,7 @@ Exit criteria:
 - ready asset status and soft deletion
 - cache headers and content types
 - admin authentication and authorization
-- seeded database admin users and removal of env admin credential loading
+- command-bootstrapped database admin users and removal of env admin credential loading
 - admin API client/user management
 - asset browsing, filtering, pagination, and detail
 - asset gallery view
@@ -810,7 +810,7 @@ This is the gate for crop policy and encoding-quality values.
 - confirm WebP encoder availability
 - set upload, POST, memory, and execution limits
 - configure database and application secrets
-- seed/bootstrap the initial administrator or configure the existing identity
+- bootstrap the initial administrator or configure the existing identity
   provider
 - create or rotate database-backed service API clients
 - deny web access to private and temporary storage
@@ -863,7 +863,7 @@ V1 is complete when:
 - administrators can browse, upload, inspect, retry, delete, and restore assets
 - administrators can browse assets in both table and gallery views
 - administrators can manage database-backed service API clients
-- administrator authentication uses seeded/provisioned database users instead
+- administrator authentication uses bootstrapped/provisioned database users instead
   of env-loaded credentials
 - administrators can safely manage database-backed variant definitions
 - health checks, logs, cleanup, backups, and restore procedures work

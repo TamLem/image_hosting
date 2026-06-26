@@ -20,6 +20,7 @@ cp .env.example .env
 php artisan key:generate
 php artisan migrate
 php artisan db:seed
+php artisan image-service:admin:create --email=admin@example.com --name="Administrator"
 php artisan storage:link
 php artisan image-service:check
 php artisan serve
@@ -28,21 +29,30 @@ php artisan serve
 The default local environment uses SQLite. Configure a local MySQL or MariaDB
 database before integration testing production migrations.
 
-`php artisan db:seed` creates the ecommerce-compatible variants and an initial
-database admin user. The admin password is generated and printed once; store it
-when the seeder runs. If you only need to create the initial admin later, run:
+`php artisan db:seed` creates the ecommerce-compatible variants only. The admin
+user is created explicitly so deployment scripts can safely rerun reference
+seeds without changing privileged accounts:
 
 ```bash
-php artisan db:seed --class=AdminUserSeeder
+php artisan image-service:admin:create --email=admin@example.com --name="Administrator"
 ```
+
+The admin password is generated and printed once; store it when the command
+runs.
 
 Then open `http://127.0.0.1:8000/admin`. The admin UI supports login, dashboard
 counts, asset browsing/filtering in table or gallery mode, manual upload, asset
 detail/soft-delete, database-backed variant create/edit/enable/disable forms,
 and API client management.
 
-Create service API credentials from Admin → API clients. The generated bearer
-secret is shown once and only its SHA-256 hash is stored.
+Create service API credentials from Admin → API clients or with:
+
+```bash
+php artisan image-service:api-client:create --name="Consumer Local" --client-id=consumer-local
+```
+
+Generated admin passwords and API bearer secrets are shown once. Only password
+hashes and bearer-token SHA-256 hashes are stored.
 
 ## Verification
 
@@ -79,9 +89,17 @@ to `public/`, configure production environment variables in the Toolkit, and
 run the standard optimized Composer install, migrations, storage link, and
 Laravel cache commands from its deployment script.
 
-Before exposing `/admin`, seed or provision a database admin user and create the
-required database-backed API clients from the admin UI. Admin login no longer
-uses environment-loaded username/password credentials.
+Before exposing `/admin`, seed variants, create a database admin user, and
+create the required database-backed API clients:
+
+```bash
+php artisan migrate --force
+php artisan db:seed --class=VariantSeeder --force
+php artisan image-service:admin:create --email=admin@example.com --name="Administrator"
+php artisan image-service:api-client:create --name="Consumer Production" --client-id=consumer-production
+```
+
+Admin login no longer uses environment-loaded username/password credentials.
 
 Generated public variants are written to `storage/app/public/images/assets` and
 served through Laravel's public storage symlink as:
