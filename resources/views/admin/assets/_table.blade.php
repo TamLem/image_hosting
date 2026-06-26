@@ -20,7 +20,7 @@
             <td>
                 {{ $asset->detected_media_type ?? 'not processed' }}
                 @if ($asset->source_width && $asset->source_height)
-                    <br><span class="muted">{{ $asset->source_width }}×{{ $asset->source_height }}, {{ number_format((int) $asset->source_bytes) }} bytes</span>
+                    <br><span class="muted">{{ $asset->source_width }}×{{ $asset->source_height }}, <x-admin.bytes :bytes="$asset->source_bytes" /></span>
                 @endif
             </td>
             <td>{{ $asset->created_at?->format('Y-m-d H:i') }}</td>

@@ -22,6 +22,10 @@ class AdminAssetTest extends TestCase
             'owner_user_id' => 'user-1',
             'variant_snapshot' => [],
             'status' => MediaAssetStatus::Ready,
+            'detected_media_type' => 'image/jpeg',
+            'source_width' => 100,
+            'source_height' => 80,
+            'source_bytes' => 1536,
         ]);
         MediaAsset::query()->create([
             'owner_user_id' => 'user-2',
@@ -34,6 +38,7 @@ class AdminAssetTest extends TestCase
             ->get('/admin/assets?owner_user_id=user-1&status=ready')
             ->assertOk()
             ->assertSee('user-1')
+            ->assertSee('1.5 KB')
             ->assertDontSee('user-2');
     }
 
@@ -73,7 +78,7 @@ class AdminAssetTest extends TestCase
             'detected_media_type' => 'image/jpeg',
             'source_width' => 100,
             'source_height' => 80,
-            'source_bytes' => 123,
+            'source_bytes' => 2048,
             'source_checksum' => str_repeat('a', 64),
             'ready_at' => now(),
         ]);
@@ -84,7 +89,7 @@ class AdminAssetTest extends TestCase
             'format' => 'webp',
             'width' => 100,
             'height' => 80,
-            'bytes' => 90,
+            'bytes' => 1536,
             'checksum' => str_repeat('b', 64),
             'storage_path' => $asset->id.'/thumb.webp',
             'public_url_path' => '/storage/images/assets/'.$asset->id.'/thumb.webp',
@@ -94,7 +99,9 @@ class AdminAssetTest extends TestCase
             ->get('/admin/assets/'.$asset->id)
             ->assertOk()
             ->assertSee('img:'.strtoupper($asset->id))
-            ->assertSee('thumb');
+            ->assertSee('thumb')
+            ->assertSee('2.0 KB')
+            ->assertSee('1.5 KB');
 
         $this->actingAsAdmin()
             ->delete('/admin/assets/'.$asset->id)

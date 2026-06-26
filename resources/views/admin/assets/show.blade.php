@@ -34,7 +34,7 @@
             <tr><th>Original filename</th><td>{{ $asset->original_filename ?? '—' }}</td></tr>
             <tr><th>Media type</th><td>{{ $asset->detected_media_type ?? '—' }}</td></tr>
             <tr><th>Dimensions</th><td>{{ $asset->source_width && $asset->source_height ? $asset->source_width.'×'.$asset->source_height : '—' }}</td></tr>
-            <tr><th>Bytes</th><td>{{ $asset->source_bytes ? number_format((int) $asset->source_bytes) : '—' }}</td></tr>
+            <tr><th>Size</th><td><x-admin.bytes :bytes="$asset->source_bytes" /></td></tr>
             <tr><th>Checksum</th><td class="mono">{{ $asset->source_checksum ?? '—' }}</td></tr>
             <tr><th>Failure</th><td>{{ $asset->failure_code ? $asset->failure_code.': '.$asset->failure_detail : '—' }}</td></tr>
             </tbody>
@@ -49,7 +49,7 @@
                 <th>Name</th>
                 <th>Format</th>
                 <th>Dimensions</th>
-                <th>Bytes</th>
+                <th>Size</th>
                 <th>URL</th>
             </tr>
             </thead>
@@ -59,7 +59,7 @@
                     <td>{{ $variant['name'] }}</td>
                     <td>{{ $variant['format'] }}</td>
                     <td>{{ $variant['width'] }}×{{ $variant['height'] }}</td>
-                    <td>{{ number_format((int) $variant['bytes']) }}</td>
+                    <td><x-admin.bytes :bytes="$variant['bytes']" /></td>
                     <td><a class="mono" href="{{ $variant['url'] }}" target="_blank" rel="noreferrer">{{ $variant['url'] }}</a></td>
                 </tr>
             @empty
