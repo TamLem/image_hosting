@@ -46,8 +46,8 @@ In progress:
 - Phase 3 ingestion and image processing. Core synchronous ingestion is
   implemented and broader validation fixtures now cover corrupt, spoofed,
   oversized, animated, transparent, and partial-publication failure cases.
-  Remaining hardening is streamed temporary upload and EXIF orientation fixture
-  coverage.
+  Streamed temporary upload handling is implemented. Remaining hardening is
+  EXIF orientation fixture coverage.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   remaining work is retry/restore, one-click copy helpers, previews, and audit
   logging intentionally kept out of the first simple UI pass.
@@ -57,8 +57,7 @@ In progress:
 
 Next implementation target:
 
-- Add streamed temporary upload handling, then cover EXIF orientation with a
-  committed fixture.
+- Cover EXIF orientation with a committed fixture.
 
 ## 1. Scope and Source of Truth
 
@@ -590,16 +589,17 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
-Status: in progress. Synchronous in-memory ingestion is implemented and covered
-for successful JPEG/PNG/WebP validation paths, corrupt JPEG headers, declared
+Status: in progress. Synchronous ingestion is implemented and the upload body is
+streamed to temporary storage before validation and processing. Coverage includes
+successful JPEG/PNG/WebP validation paths, corrupt JPEG headers, declared
 media-type spoofing, oversized bytes/dimensions/pixel counts, animated WebP
-rejection, transparent PNG fallback generation, and cleanup after partial public
-publication failure. Remaining work is streamed temporary upload handling and a
-real EXIF-orientation fixture.
+rejection, transparent PNG fallback generation, streamed temporary-source cleanup,
+and cleanup after partial public publication failure. Remaining work is a real
+EXIF-orientation fixture.
 
 Deliver:
 
-- streamed temporary upload — deferred
+- streamed temporary upload — done
 - file and resource-limit validation — done for byte, dimension, and pixel
   limits
 - orientation correction and metadata removal — implemented; EXIF fixture still

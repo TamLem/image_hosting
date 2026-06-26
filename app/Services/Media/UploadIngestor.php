@@ -22,6 +22,28 @@ final readonly class UploadIngestor
      */
     public function ingest(MediaAsset $asset, string $bytes, ?string $authorizationHeader): array
     {
+        $stream = fopen('php://temp', 'w+b');
+
+        if (! is_resource($stream)) {
+            throw new \RuntimeException('Unable to create temporary upload stream.');
+        }
+
+        try {
+            fwrite($stream, $bytes);
+            rewind($stream);
+
+            return $this->ingestStream($asset, $stream, $authorizationHeader);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /**
+     * @param  resource  $stream
+     * @return array<string, mixed>
+     */
+    public function ingestStream(MediaAsset $asset, mixed $stream, ?string $authorizationHeader): array
+    {
         $asset->loadMissing('uploadIntent');
         $intent = $asset->uploadIntent;
 
@@ -29,10 +51,15 @@ final readonly class UploadIngestor
             abort(Response::HTTP_NOT_FOUND);
         }
 
+        if (! is_resource($stream)) {
+            throw new \InvalidArgumentException('Upload stream must be a resource.');
+        }
+
         $this->ensureUploadAllowed($asset, $intent, $authorizationHeader);
 
         try {
-            $this->validateDeclaredBytes($intent, $bytes);
+            $temporarySourcePath = $this->streamToTemporarySource($asset, $intent, $stream);
+            $bytes = Storage::disk(config('image_service.storage.temporary_disk'))->get($temporarySourcePath);
             $metadata = $this->inspectAndValidate($intent, $bytes);
 
             $asset->transitionTo(MediaAssetStatus::Uploading);
@@ -40,7 +67,18 @@ final readonly class UploadIngestor
             $variantRows = $this->writeOutputs($asset, $intent, $bytes, (bool) $metadata['transparent']);
             $sourcePath = AssetStoragePath::privateSource($asset->id);
 
-            Storage::disk(config('image_service.storage.sources_disk'))->put($sourcePath, $bytes);
+            $sourceStream = Storage::disk(config('image_service.storage.temporary_disk'))
+                ->readStream($temporarySourcePath);
+
+            if (! is_resource($sourceStream)) {
+                throw new ImageProcessingException('source_write_failed', 'The uploaded source could not be stored.');
+            }
+
+            try {
+                Storage::disk(config('image_service.storage.sources_disk'))->put($sourcePath, $sourceStream);
+            } finally {
+                fclose($sourceStream);
+            }
 
             DB::transaction(function () use ($asset, $intent, $metadata, $sourcePath, $variantRows): void {
                 $asset->fill([
@@ -88,6 +126,82 @@ final readonly class UploadIngestor
         }
     }
 
+    /**
+     * @param  resource  $stream
+     */
+    private function streamToTemporarySource(MediaAsset $asset, MediaUploadIntent $intent, mixed $stream): string
+    {
+        $temporaryDisk = Storage::disk(config('image_service.storage.temporary_disk'));
+        $temporarySourcePath = AssetStoragePath::temporarySource($asset->id);
+        $absolutePath = $temporaryDisk->path($temporarySourcePath);
+        $directory = dirname($absolutePath);
+
+        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            throw new ImageProcessingException('temporary_write_failed', 'The upload could not be written to temporary storage.');
+        }
+
+        $destination = fopen($absolutePath, 'wb');
+
+        if (! is_resource($destination)) {
+            throw new ImageProcessingException('temporary_write_failed', 'The upload could not be written to temporary storage.');
+        }
+
+        $actualBytes = 0;
+        $maximumBytes = config('image_service.limits.maximum_upload_kib') * 1024;
+
+        try {
+            while (! feof($stream)) {
+                $chunk = fread($stream, 1024 * 1024);
+
+                if ($chunk === false) {
+                    throw new ImageProcessingException('upload_read_failed', 'The upload body could not be read.');
+                }
+
+                if ($chunk === '') {
+                    continue;
+                }
+
+                $actualBytes += strlen($chunk);
+
+                if ($actualBytes > $maximumBytes) {
+                    throw new ImageProcessingException('upload_too_large', 'Upload exceeds the configured byte limit.');
+                }
+
+                $this->writeChunk($destination, $chunk);
+            }
+        } catch (ImageProcessingException $exception) {
+            fclose($destination);
+            $temporaryDisk->delete($temporarySourcePath);
+
+            throw $exception;
+        }
+
+        fclose($destination);
+
+        $this->validateDeclaredBytes($intent, $actualBytes);
+
+        return $temporarySourcePath;
+    }
+
+    /**
+     * @param  resource  $destination
+     */
+    private function writeChunk(mixed $destination, string $chunk): void
+    {
+        $offset = 0;
+        $length = strlen($chunk);
+
+        while ($offset < $length) {
+            $written = fwrite($destination, substr($chunk, $offset));
+
+            if ($written === false || $written === 0) {
+                throw new ImageProcessingException('temporary_write_failed', 'The upload could not be written to temporary storage.');
+            }
+
+            $offset += $written;
+        }
+    }
+
     private function ensureUploadAllowed(
         MediaAsset $asset,
         MediaUploadIntent $intent,
@@ -125,17 +239,10 @@ final readonly class UploadIngestor
         return substr($authorizationHeader, 7);
     }
 
-    private function validateDeclaredBytes(MediaUploadIntent $intent, string $bytes): void
+    private function validateDeclaredBytes(MediaUploadIntent $intent, int $actualBytes): void
     {
-        $actualBytes = strlen($bytes);
-        $maximumBytes = config('image_service.limits.maximum_upload_kib') * 1024;
-
         if ($actualBytes < 1) {
             throw new ImageProcessingException('empty_upload', 'Upload body is empty.');
-        }
-
-        if ($actualBytes > $maximumBytes) {
-            throw new ImageProcessingException('upload_too_large', 'Upload exceeds the configured byte limit.');
         }
 
         if ($intent->declared_bytes !== null && $intent->declared_bytes !== $actualBytes) {

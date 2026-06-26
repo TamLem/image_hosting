@@ -51,14 +51,6 @@ final class UploadController extends Controller
         }
 
         $uploadedFile = $request->file('image');
-        $bytes = file_get_contents($uploadedFile->getRealPath());
-
-        if (! is_string($bytes)) {
-            throw ValidationException::withMessages([
-                'image' => 'The uploaded file could not be read.',
-            ]);
-        }
-
         $token = $this->authorization->generateToken();
 
         $asset = DB::transaction(function () use ($validated, $snapshot, $uploadedFile, $token): MediaAsset {
@@ -85,7 +77,19 @@ final class UploadController extends Controller
             return $asset;
         });
 
-        $this->ingestor->ingest($asset, $bytes, 'Bearer '.$token);
+        $stream = fopen($uploadedFile->getRealPath(), 'rb');
+
+        if (! is_resource($stream)) {
+            throw ValidationException::withMessages([
+                'image' => 'The uploaded file could not be read.',
+            ]);
+        }
+
+        try {
+            $this->ingestor->ingestStream($asset, $stream, 'Bearer '.$token);
+        } finally {
+            fclose($stream);
+        }
 
         return redirect()
             ->route('admin.assets.show', $asset)

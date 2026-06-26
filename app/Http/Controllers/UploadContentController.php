@@ -16,7 +16,7 @@ final class UploadContentController extends Controller
         $mediaAsset = MediaAsset::query()->findOrFail($asset);
 
         return response()->json(
-            $this->ingestor->ingest($mediaAsset, $request->getContent(), $request->header('Authorization')),
+            $this->ingestor->ingestStream($mediaAsset, $request->getContent(true), $request->header('Authorization')),
         );
     }
 }

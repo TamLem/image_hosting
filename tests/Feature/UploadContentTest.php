@@ -45,6 +45,7 @@ class UploadContentTest extends TestCase
         $this->assertNotNull(MediaUploadIntent::query()->firstOrFail()->used_at);
 
         Storage::disk('image_sources')->assertExists(AssetStoragePath::privateSource($asset->id));
+        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporarySource($asset->id));
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }
@@ -131,6 +132,7 @@ class UploadContentTest extends TestCase
 
         $this->assertSame(MediaAssetStatus::Failed, $asset->status);
         $this->assertSame('upload_too_large', $asset->failure_code);
+        Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporarySource($asset->id));
     }
 
     public function test_upload_content_rejects_dimensions_above_limit(): void

@@ -18,6 +18,14 @@ final class AssetStoragePath
     /**
      * Paths are relative to the image_temp disk root.
      */
+    public static function temporarySource(string $assetId): string
+    {
+        return self::assetId($assetId).'/upload';
+    }
+
+    /**
+     * Paths are relative to the image_temp disk root.
+     */
     public static function temporaryVariant(
         string $assetId,
         string $variant,

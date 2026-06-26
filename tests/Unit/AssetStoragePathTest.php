@@ -22,6 +22,10 @@ class AssetStoragePathTest extends TestCase
             AssetStoragePath::temporaryVariant(self::ASSET_ID, 'preview-card', 'webp'),
         );
         $this->assertSame(
+            self::ASSET_ID.'/upload',
+            AssetStoragePath::temporarySource(self::ASSET_ID),
+        );
+        $this->assertSame(
             self::ASSET_ID.'/preview-card.jpg',
             AssetStoragePath::publicVariant(self::ASSET_ID, 'preview-card', 'jpg'),
         );
