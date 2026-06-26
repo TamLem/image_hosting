@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MediaAsset;
+use App\Services\Media\UploadIngestor;
 use Illuminate\Http\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Http\Request;
 
 final class UploadContentController extends Controller
 {
-    public function __invoke(string $asset): JsonResponse
+    public function __construct(private UploadIngestor $ingestor) {}
+
+    public function __invoke(Request $request, string $asset): JsonResponse
     {
-        return response()->json([
-            'message' => 'Upload ingestion is not implemented yet.',
-            'assetId' => $asset,
-        ], Response::HTTP_NOT_IMPLEMENTED);
+        $mediaAsset = MediaAsset::query()->findOrFail($asset);
+
+        return response()->json(
+            $this->ingestor->ingest($mediaAsset, $request->getContent(), $request->header('Authorization')),
+        );
     }
 }

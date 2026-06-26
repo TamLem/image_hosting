@@ -17,6 +17,10 @@ Completed:
 - Service-authenticated upload intent creation.
 - Idempotent intent creation scoped by service client and idempotency key.
 - One-time upload token return with SHA-256 hash persistence.
+- Upload-token validation on content upload.
+- Synchronous image ingestion and processing with source metadata, WebP output,
+  JPEG/PNG fallback output, generated-variant metadata, and failed-upload
+  cleanup.
 
 Verified:
 
@@ -27,12 +31,13 @@ Verified:
 
 In progress:
 
-- Phase 2 upload intent authorization. Intent creation is implemented; upload
-  content token validation/scope checks continue in Phase 3 ingestion.
+- Phase 3 ingestion and image processing. Core synchronous ingestion is
+  implemented; remaining hardening is streamed temporary upload and broader
+  corrupt/spoofed/animated fixture coverage.
 
 Next implementation target:
 
-- Phase 3 ingestion and image processing.
+- Phase 4 asset API and delivery metadata.
 
 ## 1. Scope and Source of Truth
 
