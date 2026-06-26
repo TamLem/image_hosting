@@ -28,6 +28,8 @@ Completed:
 - Simple server-rendered admin UI with database-backed admin login, asset
   browsing, gallery view, manual upload, soft delete, DB-backed variant
   management, and API client management.
+- Service-user usage guide covering the API, browser-direct uploads, admin
+  browser uploads, source/variant rendering, and error handling.
 - Service-specific `.env.example` cleaned up to retain only required app,
   database, runtime, and image-service settings.
 - Explicit database admin bootstrap command and removal of env-backed admin
@@ -60,6 +62,8 @@ Next implementation targets:
 1. Add operational metrics for upload, validation, processing, and delivery.
 2. Add backup/restore runbook and disk-capacity alert guidance.
 3. Add one-click copy helpers and lightweight admin audit records.
+4. Add a short consumer-app integration checklist once the consumer repository
+   is available.
 
 ## 1. Scope and Source of Truth
 
@@ -79,6 +83,8 @@ Where the two available specifications differ, v1 uses these decisions:
   response is sent
 - database-backed variant definitions
 - a simple server-rendered administration UI
+- a service-user guide for backend API use, browser-direct uploads, admin
+  browser usage, rendering, and error handling
 - soft deletion without permanent purge
 - legacy reference resolution, with historical migration deferred
 

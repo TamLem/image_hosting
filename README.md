@@ -62,6 +62,14 @@ vendor/bin/pint --test
 php artisan image-service:check
 ```
 
+## Service usage
+
+Consumer API and browser-direct upload guidance is documented in
+[`docs/SERVICE_USER_GUIDE.md`](docs/SERVICE_USER_GUIDE.md). It covers
+service-authenticated upload intents, browser raw `PUT` uploads, source WebP
+responses, variant polling, admin browser uploads, rendering URLs, and common
+error handling.
+
 ## Operations
 
 Uploaded assets store the source WebP and return the upload response
