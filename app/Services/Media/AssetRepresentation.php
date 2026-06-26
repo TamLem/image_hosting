@@ -28,6 +28,10 @@ final readonly class AssetRepresentation
                 'height' => $asset->source_height,
                 'bytes' => $asset->source_bytes,
                 'checksum' => $asset->source_checksum,
+                'path' => $asset->source_storage_path,
+                'url' => $asset->source_storage_path === null
+                    ? null
+                    : Storage::disk(config('image_service.storage.public_disk'))->url($asset->source_storage_path),
             ],
             'variants' => $this->variants($asset),
             'variantSnapshot' => $asset->variant_snapshot,

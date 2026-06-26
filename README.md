@@ -64,6 +64,16 @@ php artisan image-service:check
 
 ## Operations
 
+Uploaded assets are processed into WebP variants by:
+
+```bash
+php artisan image-service:process-assets --limit=5
+```
+
+The command claims assets in `uploaded` status, generates WebP-only named
+variants from the canonical WebP source, and marks each asset `ready`. It is
+scheduled every minute through Laravel's scheduler.
+
 Expired or abandoned uploads are cleaned up by:
 
 ```bash
@@ -75,6 +85,12 @@ assets as failed after 30 minutes by default, and removes temporary/source/parti
 public files for those failed uploads. It is scheduled every ten minutes through
 Laravel's scheduler. Use `--dry-run` to inspect candidates without changing
 metadata or files.
+
+Configure one Plesk scheduled task to run Laravel's scheduler every minute:
+
+```bash
+php artisan schedule:run
+```
 
 Health endpoints:
 

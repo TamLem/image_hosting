@@ -64,29 +64,18 @@ final readonly class UploadIngestor
 
             $asset->transitionTo(MediaAssetStatus::Uploading);
 
-            $variantRows = $this->writeOutputs($asset, $intent, $bytes, (bool) $metadata['transparent']);
-            $sourcePath = AssetStoragePath::privateSource($asset->id);
+            $canonical = $this->processor->canonical($bytes);
+            $sourcePath = AssetStoragePath::publicOriginal($asset->id);
 
-            $sourceStream = Storage::disk(config('image_service.storage.temporary_disk'))
-                ->readStream($temporarySourcePath);
+            Storage::disk(config('image_service.storage.public_disk'))->put($sourcePath, $canonical->bytes);
 
-            if (! is_resource($sourceStream)) {
-                throw new ImageProcessingException('source_write_failed', 'The uploaded source could not be stored.');
-            }
-
-            try {
-                Storage::disk(config('image_service.storage.sources_disk'))->put($sourcePath, $sourceStream);
-            } finally {
-                fclose($sourceStream);
-            }
-
-            DB::transaction(function () use ($asset, $intent, $metadata, $sourcePath, $variantRows): void {
+            DB::transaction(function () use ($asset, $intent, $canonical, $sourcePath): void {
                 $asset->fill([
-                    'detected_media_type' => $metadata['mime'],
-                    'source_width' => $metadata['width'],
-                    'source_height' => $metadata['height'],
-                    'source_bytes' => $metadata['bytes'],
-                    'source_checksum' => $metadata['checksum'],
+                    'detected_media_type' => 'image/webp',
+                    'source_width' => $canonical->width,
+                    'source_height' => $canonical->height,
+                    'source_bytes' => strlen($canonical->bytes),
+                    'source_checksum' => hash('sha256', $canonical->bytes),
                     'source_storage_path' => $sourcePath,
                     'public_base_path' => AssetStoragePath::publicDirectory($asset->id),
                     'failure_code' => null,
@@ -96,15 +85,11 @@ final readonly class UploadIngestor
 
                 $asset->variants()->delete();
 
-                foreach ($variantRows as $row) {
-                    $asset->variants()->create($row);
-                }
-
                 $intent->used_at = now();
                 $intent->save();
             });
 
-            $asset->transitionTo(MediaAssetStatus::Ready);
+            $asset->transitionTo(MediaAssetStatus::Uploaded);
 
             return $this->assets->toArray($asset);
         } catch (ImageProcessingException $exception) {
@@ -285,49 +270,12 @@ final readonly class UploadIngestor
         return $metadata;
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function writeOutputs(
-        MediaAsset $asset,
-        MediaUploadIntent $intent,
-        string $bytes,
-        bool $hasTransparency,
-    ): array {
-        $temporaryDisk = Storage::disk(config('image_service.storage.temporary_disk'));
-        $publicDisk = Storage::disk(config('image_service.storage.public_disk'));
-        $rows = [];
-        $fallbackFormat = $hasTransparency ? 'png' : 'jpg';
-
-        foreach ($intent->variant_snapshot as $variant) {
-            foreach (['webp', $fallbackFormat] as $format) {
-                $processed = $this->processor->process($bytes, $variant, $format);
-                $temporaryPath = AssetStoragePath::temporaryVariant($asset->id, $variant['name'], $format);
-                $publicPath = AssetStoragePath::publicVariant($asset->id, $variant['name'], $format);
-
-                $temporaryDisk->put($temporaryPath, $processed->bytes);
-                $publicDisk->put($publicPath, $temporaryDisk->get($temporaryPath));
-
-                $rows[] = [
-                    'variant_name' => $variant['name'],
-                    'format' => $format,
-                    'width' => $processed->width,
-                    'height' => $processed->height,
-                    'bytes' => strlen($processed->bytes),
-                    'checksum' => hash('sha256', $processed->bytes),
-                    'storage_path' => $publicPath,
-                    'public_url_path' => $publicDisk->url($publicPath),
-                ];
-            }
-        }
-
-        return $rows;
-    }
-
     private function cleanupFailedUpload(MediaAsset $asset): void
     {
         Storage::disk(config('image_service.storage.sources_disk'))
             ->delete(AssetStoragePath::privateSource($asset->id));
+        Storage::disk(config('image_service.storage.public_disk'))
+            ->delete(AssetStoragePath::publicOriginal($asset->id));
         Storage::disk(config('image_service.storage.public_disk'))
             ->deleteDirectory(AssetStoragePath::publicDirectory($asset->id));
     }

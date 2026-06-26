@@ -18,10 +18,9 @@ Completed:
 - Idempotent intent creation scoped by service client and idempotency key.
 - One-time upload token return with SHA-256 hash persistence.
 - Upload-token validation on content upload.
-- Current synchronous image ingestion and processing with source metadata, WebP
-  output, JPEG/PNG fallback output, generated-variant metadata, and
-  failed-upload cleanup. This is being revised to deferred WebP-only variant
-  processing for shared-hosting safety.
+- Deferred image ingestion and processing with canonical WebP publication during
+  upload, scheduled WebP-only variant generation, generated-variant metadata,
+  and failed-upload cleanup.
 - Asset read/delete API and default Plesk/static delivery configuration.
 - Local static delivery smoke check for generated-asset bytes, content type, and
   missing generated-asset 404 behavior.
@@ -44,10 +43,9 @@ Verified:
 
 In progress:
 
-- Phase 3 ingestion and image processing. Current synchronous ingestion is
-  implemented and covered, but v1 direction is changing to immediate source
-  acceptance plus deferred WebP-only variant processing to avoid shared-hosting
-  execution-time limits.
+- Phase 3 ingestion and image processing. Upload now publishes a stripped,
+  oriented canonical WebP immediately and scheduled processing generates
+  WebP-only variants to avoid shared-hosting execution-time limits.
 - Phase 5 admin UI. Core pages and workflows are implemented and verified;
   retry/restore actions are implemented. Remaining work is one-click copy
   helpers, previews, and audit logging intentionally kept out of the first
@@ -58,9 +56,6 @@ In progress:
 
 Next implementation target:
 
-- Refactor upload ingestion to return after storing and validating the source,
-  then process WebP variants through a scheduled command.
-- Remove JPG/PNG fallback generation from v1 output.
 - Add admin retire/delete controls for variant definitions.
 
 ## 1. Scope and Source of Truth
@@ -73,8 +68,8 @@ Where the two available specifications differ, v1 uses these decisions:
 - MySQL or MariaDB
 - local filesystem storage on Plesk
 - browser-to-image-service uploads using short-lived authorization
-- upload returns after source validation and storage; variant processing is
-  deferred
+- upload returns after source validation and canonical WebP publication; named
+  variant processing is deferred
 - Imagick preferred, GD fallback
 - WebP-only output in v1; no JPG/PNG fallback variants
 - named variants generated after upload by a scheduled processor
@@ -213,11 +208,11 @@ Required columns:
 | `variant_snapshot` | JSON snapshot of enabled variant definitions |
 | `status` | Pending, uploaded, processing, ready, failed, or deleted |
 | `original_filename` | Sanitized informational value |
-| `detected_media_type` | Server-detected type |
-| `source_width` / `source_height` | Nullable until decoded |
-| `source_bytes` | Actual uploaded byte count |
-| `source_checksum` | SHA-256 |
-| `source_storage_path` | Private logical path |
+| `detected_media_type` | Canonical media type; WebP for accepted uploads |
+| `source_width` / `source_height` | Canonical oriented dimensions |
+| `source_bytes` | Canonical WebP byte count |
+| `source_checksum` | Canonical WebP SHA-256 |
+| `source_storage_path` | Canonical WebP logical path |
 | `public_base_path` | Public logical path |
 | `failure_code` | Stable machine-readable code |
 | `failure_detail` | Sanitized operational detail |
@@ -322,15 +317,18 @@ one file body. The route:
 4. validates actual bytes, MIME type, dimensions, pixel count, frame count,
    decode success, and declared metadata consistency
 5. corrects orientation and strips unnecessary metadata
-6. writes the validated source to private storage
-7. records source metadata in a transaction
-8. marks the intent used and asset `uploaded`
-9. returns the asset reference immediately with processing status
+6. generates a stripped, oriented canonical WebP
+7. writes canonical WebP to public asset storage
+8. records canonical metadata in a transaction
+9. marks the intent used and asset `uploaded`
+10. returns the asset reference, canonical URL, and processing status
 
-Variant processing is deferred. A scheduled command claims uploaded assets,
-marks them `processing`, generates all snapshot variants as WebP, records
-variant metadata, and marks the asset `ready`. If processing fails, it marks the
-asset `failed` with a stable failure code and cleans partial public outputs.
+Raw upload bytes are temporary only and are deleted after canonical WebP is
+published. Variant processing is deferred. A scheduled command claims uploaded
+assets, marks them `processing`, reads the canonical WebP, generates all
+snapshot variants as WebP, records variant metadata, and marks the asset
+`ready`. If processing fails, it marks the asset `failed` with a stable failure
+code and cleans partial variant outputs without deleting the canonical WebP.
 
 Duplicate uploads for already-uploaded, processing, or ready assets return a
 conflict response.
@@ -615,11 +613,11 @@ Exit criteria:
 
 ### Phase 3 — Ingestion and processing
 
-Status: needs refactor. The current implementation synchronously validates,
-stores, and processes variants during the upload request. The revised v1 target
-keeps streamed source upload and validation in the request, but returns as soon
-as the source is safely stored and metadata is recorded. Variant generation is
-deferred to a scheduled processor command.
+Status: code-side complete for v1. The upload request streams and validates the
+raw image, publishes a stripped and oriented canonical WebP, records canonical
+metadata, deletes temporary raw bytes, and returns with `uploaded` status.
+Variant generation is deferred to a scheduled processor command that creates
+WebP-only named variants and marks assets ready.
 
 Deliver:
 
@@ -627,22 +625,24 @@ Deliver:
 - file and resource-limit validation — done for byte, dimension, and pixel
   limits
 - orientation correction and metadata removal — done with EXIF fixture coverage
-- source persistence and source checksum/metadata recording before response —
-  pending
+- canonical WebP publication and canonical checksum/metadata recording before
+  response — done
 - immediate upload response with `uploaded` or equivalent processing-pending
-  status — pending
-- scheduled processor command that claims uploaded assets — pending
-- all named variants as WebP only — pending
-- remove JPG/PNG fallback generation from default path — pending
-- atomic publication of generated WebP outputs — pending
-- stable failure codes and cleanup — done for validation failures; pending for
-  deferred processor failures
+  status — done
+- scheduled processor command that claims uploaded assets — done
+- all named variants as WebP only — done
+- remove JPG/PNG fallback generation from default path — done
+- atomic publication of generated WebP outputs — cleanup of partial variant
+  outputs is done; true publish-after-all-success move remains future hardening
+- stable failure codes and cleanup — done for validation failures and deferred
+  processor failures
 
 Exit criteria:
 
 - representative fixtures produce all required outputs
 - corrupt, spoofed, oversized, and animated inputs are rejected — done
 - upload request returns without generating variants
+- upload response includes a canonical WebP URL usable immediately
 - uploaded assets move to ready after the scheduled processor runs
 - no public output is visible after partial processing failure
 - transparent fixtures produce valid WebP output

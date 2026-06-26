@@ -29,7 +29,7 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->string('owner_user_id')->index();
             $table->json('variant_snapshot');
-            $table->enum('status', ['pending', 'uploading', 'ready', 'failed', 'deleted'])->default('pending');
+            $table->enum('status', ['pending', 'uploading', 'uploaded', 'processing', 'ready', 'failed', 'deleted'])->default('pending');
             $table->string('original_filename')->nullable();
             $table->string('detected_media_type')->nullable();
             $table->unsignedInteger('source_width')->nullable();

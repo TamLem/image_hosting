@@ -78,6 +78,8 @@ class VariantTest extends TestCase
         ]);
 
         $asset->transitionTo(MediaAssetStatus::Uploading);
+        $asset->transitionTo(MediaAssetStatus::Uploaded);
+        $asset->transitionTo(MediaAssetStatus::Processing);
         $asset->transitionTo(MediaAssetStatus::Ready);
         $this->assertNotNull($asset->ready_at);
 

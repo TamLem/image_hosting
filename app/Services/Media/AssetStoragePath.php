@@ -16,6 +16,14 @@ final class AssetStoragePath
     }
 
     /**
+     * Paths are relative to the image_public disk root.
+     */
+    public static function publicOriginal(string $assetId): string
+    {
+        return self::assetId($assetId).'/original.webp';
+    }
+
+    /**
      * Paths are relative to the image_temp disk root.
      */
     public static function temporarySource(string $assetId): string

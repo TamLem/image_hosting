@@ -19,7 +19,7 @@ class UploadContentTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_upload_content_processes_source_and_variants(): void
+    public function test_upload_content_stores_canonical_webp_then_scheduled_command_processes_variants(): void
     {
         $this->fakeImageDisks();
         $this->seed(VariantSeeder::class);
@@ -31,23 +31,31 @@ class UploadContentTest extends TestCase
 
         $response
             ->assertOk()
-            ->assertJsonPath('status', 'ready')
-            ->assertJsonCount(18, 'variants');
+            ->assertJsonPath('status', 'uploaded')
+            ->assertJsonPath('source.mediaType', 'image/webp')
+            ->assertJsonCount(0, 'variants');
 
         $asset = MediaAsset::query()->firstOrFail();
 
-        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
-        $this->assertSame('image/jpeg', $asset->detected_media_type);
-        $this->assertSame(strlen($bytes), $asset->source_bytes);
-        $this->assertSame(hash('sha256', $bytes), $asset->source_checksum);
-        $this->assertNotNull($asset->ready_at);
-        $this->assertDatabaseCount('media_asset_variants', 18);
+        $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
+        $this->assertSame('image/webp', $asset->detected_media_type);
+        $this->assertNull($asset->ready_at);
+        $this->assertDatabaseCount('media_asset_variants', 0);
         $this->assertNotNull(MediaUploadIntent::query()->firstOrFail()->used_at);
 
-        Storage::disk('image_sources')->assertExists(AssetStoragePath::privateSource($asset->id));
+        Storage::disk('image_sources')->assertMissing(AssetStoragePath::privateSource($asset->id));
         Storage::disk('image_temp')->assertMissing(AssetStoragePath::temporarySource($asset->id));
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
+
+        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+
+        $asset->refresh();
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertDatabaseCount('media_asset_variants', 9);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }
 
     public function test_upload_content_rejects_invalid_token_without_failing_asset(): void
@@ -188,7 +196,7 @@ class UploadContentTest extends TestCase
         $this->assertSame('animated_image', $asset->failure_code);
     }
 
-    public function test_upload_content_keeps_transparency_with_png_fallback(): void
+    public function test_upload_content_accepts_transparency_with_webp_only_variants(): void
     {
         $this->fakeImageDisks();
         $this->seed(VariantSeeder::class);
@@ -198,15 +206,18 @@ class UploadContentTest extends TestCase
 
         $this->upload($intent, $bytes, $intent['token'])
             ->assertOk()
-            ->assertJsonPath('status', 'ready')
-            ->assertJsonCount(18, 'variants');
+            ->assertJsonPath('status', 'uploaded')
+            ->assertJsonCount(0, 'variants');
 
         $asset = MediaAsset::query()->firstOrFail();
 
-        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
-        $this->assertSame('image/png', $asset->detected_media_type);
+        $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
+        $this->assertSame('image/webp', $asset->detected_media_type);
+
+        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'png'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'png'));
         Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }
 
@@ -220,15 +231,16 @@ class UploadContentTest extends TestCase
 
         $this->upload($intent, $bytes, $intent['token'])
             ->assertOk()
-            ->assertJsonPath('status', 'ready');
+            ->assertJsonPath('status', 'uploaded');
 
         $asset = MediaAsset::query()->firstOrFail();
 
-        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
-        $this->assertSame('image/jpeg', $asset->detected_media_type);
+        $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
+        $this->assertSame('image/webp', $asset->detected_media_type);
         $this->assertSame(20, $asset->source_width);
         $this->assertSame(40, $asset->source_height);
-        $this->assertSame(hash('sha256', $bytes), $asset->source_checksum);
+
+        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
 
         $variant = $asset->variants()
             ->where('variant_name', 'pd')
@@ -250,12 +262,16 @@ class UploadContentTest extends TestCase
         ]);
 
         $this->upload($intent, $bytes, $intent['token'])
-            ->assertServerError();
+            ->assertOk()
+            ->assertJsonPath('status', 'uploaded');
+
+        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(1);
 
         $asset = MediaAsset::query()->firstOrFail();
 
         $this->assertSame(MediaAssetStatus::Failed, $asset->status);
         $this->assertSame('processing_failed', $asset->failure_code);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
         Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
         Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }

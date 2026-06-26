@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('image-service:cleanup-uploads')->everyTenMinutes();
+Schedule::command('image-service:process-assets --limit=5')->everyMinute();

@@ -57,6 +57,28 @@ final class ImageProcessor
         }
     }
 
+    public function canonical(string $bytes, int $quality = 82): ProcessedImage
+    {
+        $image = $this->readSingleFrame($bytes);
+
+        try {
+            $this->normalizeOrientation($image);
+            $image->stripImage();
+            $image->setImageFormat('webp');
+            $image->setImageCompressionQuality($quality);
+
+            return new ProcessedImage(
+                $image->getImagesBlob(),
+                $image->getImageWidth(),
+                $image->getImageHeight(),
+                'webp',
+            );
+        } finally {
+            $image->clear();
+            $image->destroy();
+        }
+    }
+
     private function readSingleFrame(string $bytes): Imagick
     {
         if (! extension_loaded('imagick')) {

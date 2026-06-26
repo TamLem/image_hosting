@@ -6,6 +6,7 @@ use App\Enums\MediaAssetStatus;
 use App\Models\MediaAsset;
 use App\Models\MediaAssetVariant;
 use App\Services\Media\AssetStoragePath;
+use App\Services\Media\ImageProcessor;
 use Database\Seeders\VariantSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -147,23 +148,23 @@ class AdminAssetTest extends TestCase
         Storage::fake('image_temp');
         Storage::fake('image_public');
 
-        $bytes = $this->jpegBytes();
+        $canonical = app(ImageProcessor::class)->canonical($this->jpegBytes());
 
         $asset = MediaAsset::query()->create([
             'owner_user_id' => 'user-1',
             'variant_snapshot' => [$this->variantSnapshot('pd')],
             'status' => MediaAssetStatus::Failed,
-            'detected_media_type' => 'image/jpeg',
-            'source_width' => 800,
-            'source_height' => 600,
-            'source_bytes' => strlen($bytes),
-            'source_checksum' => hash('sha256', $bytes),
-            'source_storage_path' => AssetStoragePath::privateSource('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
+            'detected_media_type' => 'image/webp',
+            'source_width' => $canonical->width,
+            'source_height' => $canonical->height,
+            'source_bytes' => strlen($canonical->bytes),
+            'source_checksum' => hash('sha256', $canonical->bytes),
+            'source_storage_path' => AssetStoragePath::publicOriginal('01JNXQZJ9Z6K6GQJ31C6BVPG1M'),
             'failure_code' => 'processing_failed',
             'failure_detail' => 'Previous processing failed.',
         ]);
 
-        Storage::disk('image_sources')->put($asset->source_storage_path, $bytes);
+        Storage::disk('image_public')->put($asset->source_storage_path, $canonical->bytes);
 
         $this->actingAsAdmin()
             ->post('/admin/assets/'.$asset->id.'/retry')
@@ -174,9 +175,9 @@ class AdminAssetTest extends TestCase
         $this->assertSame(MediaAssetStatus::Ready, $asset->status);
         $this->assertNull($asset->failure_code);
         $this->assertNull($asset->failure_detail);
-        $this->assertDatabaseCount('media_asset_variants', 2);
+        $this->assertDatabaseCount('media_asset_variants', 1);
         Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'webp'));
-        Storage::disk('image_public')->assertExists(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
+        Storage::disk('image_public')->assertMissing(AssetStoragePath::publicVariant($asset->id, 'pd', 'jpg'));
     }
 
     public function test_admin_retry_rejects_failed_asset_without_stored_source(): void
@@ -232,9 +233,15 @@ class AdminAssetTest extends TestCase
 
         $asset = MediaAsset::query()->firstOrFail();
 
-        $this->assertSame(MediaAssetStatus::Ready, $asset->status);
+        $this->assertSame(MediaAssetStatus::Uploaded, $asset->status);
         $this->assertSame('user-1', $asset->owner_user_id);
-        $this->assertDatabaseCount('media_asset_variants', 18);
+        $this->assertDatabaseCount('media_asset_variants', 0);
+        Storage::disk('image_public')->assertExists(AssetStoragePath::publicOriginal($asset->id));
+
+        $this->artisan('image-service:process-assets --limit=5')->assertExitCode(0);
+
+        $this->assertSame(MediaAssetStatus::Ready, $asset->refresh()->status);
+        $this->assertDatabaseCount('media_asset_variants', 9);
     }
 
     private function jpegBytes(): string
