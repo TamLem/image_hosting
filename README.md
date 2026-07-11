@@ -114,8 +114,12 @@ Health endpoints:
 
 ## Plesk
 
-Deploy through Laravel Toolkit with PHP 8.3. Set the application document root
-to `public/` and configure production environment variables in the Toolkit.
+Deploy through Laravel Toolkit with PHP 8.3. In Plesk, open **Websites &
+Domains**, select the domain, open **Hosting & DNS > Hosting**, and inspect the
+**Document root** field. It must point to this repository's `public` directory
+(for example, `/var/www/vhosts/example.com/httpdocs/public`), not the
+repository root or `public/public`. Save the setting if it is different.
+Then configure production environment variables in the Toolkit.
 
 After updating application files, run Composer from Laravel Toolkit if
 dependencies changed. Then run the app-level deployment command:
@@ -191,7 +195,8 @@ fall through to Laravel for on-demand generation.
 
 For the default Apache/Plesk setup:
 
-1. keep the document root pointed at `public/`
+1. in Plesk, open **Websites & Domains > Hosting & DNS > Hosting** and confirm
+   **Document root** ends in `/public` exactly once
 2. run `php artisan storage:link`
 3. let deployment create the `public/images` image link, or create it manually:
    `ln -s "$(pwd)/storage/app/public/images" public/images`
