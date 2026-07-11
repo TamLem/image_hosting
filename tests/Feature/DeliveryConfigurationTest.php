@@ -11,7 +11,7 @@ class DeliveryConfigurationTest extends TestCase
         $htaccess = file_get_contents(public_path('.htaccess'));
 
         $this->assertIsString($htaccess);
-        $this->assertStringContainsString('^/storage/images/assets/.+\.(webp|jpe?g|png)$', $htaccess);
+        $this->assertStringContainsString('^/(storage/)?images/assets/.+\.(webp|jpe?g|png)$', $htaccess);
         $this->assertStringContainsString('Missing generated image assets should be plain 404s', $htaccess);
         $this->assertStringContainsString('RewriteCond %{REQUEST_URI} ^/storage/images/assets/', $htaccess);
         $this->assertStringContainsString('RewriteRule ^ - [R=404,L]', $htaccess);

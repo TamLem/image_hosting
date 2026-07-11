@@ -43,6 +43,10 @@ class DeployImageService extends Command
                 return self::FAILURE;
             }
 
+            if (! $this->linkPublicImages()) {
+                return self::FAILURE;
+            }
+
             foreach ([
                 'Clearing optimized caches' => 'optimize:clear',
                 'Caching configuration' => 'config:cache',
@@ -62,6 +66,44 @@ class DeployImageService extends Command
         $this->info('Deployment tasks completed.');
 
         return self::SUCCESS;
+    }
+
+    private function linkPublicImages(): bool
+    {
+        $link = public_path('images');
+        $target = storage_path('app/public/images');
+
+        $this->newLine();
+        $this->components->twoColumnDetail(
+            'Creating public image link',
+            '<fg=gray>public/images -> storage/app/public/images</>',
+        );
+
+        if (is_link($link)) {
+            if (readlink($link) === $target) {
+                return true;
+            }
+
+            unlink($link);
+        } elseif (file_exists($link)) {
+            $this->error("Cannot create public image link because {$link} already exists.");
+
+            return false;
+        }
+
+        if (! is_dir($target) && ! mkdir($target, 0755, true) && ! is_dir($target)) {
+            $this->error("Cannot create image storage directory: {$target}");
+
+            return false;
+        }
+
+        if (! symlink($target, $link)) {
+            $this->error("Cannot create public image link: {$link}");
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

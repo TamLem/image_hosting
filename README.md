@@ -172,7 +172,7 @@ server, PHP/FastCGI, and hosting provider request-body limits still need to be
 high enough for the configured `IMAGE_MAX_UPLOAD_KIB` value.
 
 Generated public variants are cached in `storage/app/public/images/assets`, but
-consumers should use the Laravel variant URLs returned by the API:
+consumers should use the variant URLs returned by the API:
 
 ```text
 /images/assets/{asset}/{variant}.webp
@@ -184,15 +184,22 @@ The normalized source preview is served as:
 /storage/images/assets/{asset}/source.webp
 ```
 
+For the default Apache/Plesk setup, deployment creates a `public/images`
+symlink to the generated image directory. Existing variant files at the URL
+above are therefore served directly by Apache, while missing variants still
+fall through to Laravel for on-demand generation.
+
 For the default Apache/Plesk setup:
 
 1. keep the document root pointed at `public/`
 2. run `php artisan storage:link`
-3. set `IMAGE_PUBLIC_URL="${APP_URL}/storage/images/assets"` for source URLs and
+3. let deployment create the `public/images` image link, or create it manually:
+   `ln -s "$(pwd)/storage/app/public/images" public/images`
+4. set `IMAGE_PUBLIC_URL="${APP_URL}/storage/images/assets"` for source URLs and
    internal cached-file metadata unless the domain has a custom static alias
-4. keep `AllowOverride` enabled so `public/.htaccess` applies static source
+5. keep `AllowOverride` enabled so `public/.htaccess` applies static image
    asset headers
-5. run `php artisan image-service:check` after deployment
+6. run `php artisan image-service:check` after deployment
 
 If Plesk is configured with a custom static alias such as `/assets`, point it to
 `storage/app/public/images/assets` and set `IMAGE_PUBLIC_URL` to that public

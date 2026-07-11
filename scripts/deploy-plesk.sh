@@ -21,6 +21,14 @@ trap restore_application EXIT
 "$PHP_BIN" artisan db:seed --class=VariantSeeder --force
 "$PHP_BIN" artisan storage:link || true
 
+if [ -L public/images ]; then
+    unlink public/images
+elif [ -e public/images ]; then
+    echo "public/images exists and is not a symlink" >&2
+    exit 1
+fi
+ln -s "$ROOT_DIR/storage/app/public/images" public/images
+
 "$PHP_BIN" artisan optimize:clear
 "$PHP_BIN" artisan config:cache
 "$PHP_BIN" artisan route:cache

@@ -36,7 +36,7 @@
 </IfModule>
 
 <IfModule mod_setenvif.c>
-    SetEnvIfNoCase Request_URI "^/storage/images/assets/.+\.(webp|jpe?g|png)$" image_asset=1
+    SetEnvIfNoCase Request_URI "^/(storage/)?images/assets/.+\.(webp|jpe?g|png)$" image_asset=1
 </IfModule>
 
 <IfModule mod_headers.c>
